@@ -1,88 +1,108 @@
-/* Landscape touch HUD: compact, uncluttered and always show the mobile joystick. */
+/* Minimal mobile HUD and robust touch joystick hit area. */
 @media (pointer: coarse) {
-  .touch-zone {
-    display: flex !important;
-    position: absolute;
-    left: max(14px, env(safe-area-inset-left));
-    bottom: max(14px, env(safe-area-inset-bottom));
-    z-index: 35;
-    pointer-events: auto;
+  /* Remove the entire oversized identity/vitals card from the world view. */
+  #hud .top-left { display: none !important; }
+  #hud .world-hint { display: none !important; }
+
+  #hud .touch-zone {
+    display: block !important;
+    position: absolute !important;
+    left: max(12px, env(safe-area-inset-left)) !important;
+    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+    width: clamp(112px, 19vw, 148px) !important;
+    height: clamp(112px, 19vw, 148px) !important;
+    z-index: 100 !important;
+    pointer-events: auto !important;
+    touch-action: none !important;
   }
 
   #stick-base {
-    width: clamp(92px, 17vh, 132px);
-    height: clamp(92px, 17vh, 132px);
-    touch-action: none;
-    pointer-events: auto;
-    position: relative;
+    display: grid !important;
+    place-items: center !important;
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 50% !important;
+    border: 2px solid rgba(220,245,235,.5) !important;
+    background: rgba(12,29,31,.42) !important;
+    pointer-events: auto !important;
+    touch-action: none !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
   }
 
   #stick-knob {
-    width: 42%;
-    height: 42%;
-    pointer-events: none;
-    transform: translate3d(0,0,0);
+    width: 44% !important;
+    height: 44% !important;
+    border-radius: 50% !important;
+    pointer-events: none !important;
+    background: rgba(130,205,171,.8) !important;
+    border: 1px solid rgba(230,255,245,.85) !important;
+    will-change: transform;
   }
 
-  /* Remove decorative/status clutter from the actual play area. */
-  .top-left .identity,
-  .world-hint,
-  .desktop-hint,
-  .keyboard-hint,
-  .controls-hint {
-    display: none !important;
+  #hud .top-right {
+    top: max(7px, env(safe-area-inset-top)) !important;
+    right: max(8px, env(safe-area-inset-right)) !important;
+    gap: 4px !important;
   }
-
-  .top-left {
-    width: clamp(138px, 20vw, 190px) !important;
-    padding: 8px 10px !important;
-    border-radius: 8px !important;
-    backdrop-filter: blur(8px);
+  #hud .top-right button {
+    min-height: 32px !important;
+    min-width: 0 !important;
+    padding: 0 9px !important;
+    font-size: 9px !important;
+    border-radius: 6px !important;
   }
+  #hud .top-right .battle { min-width: 68px !important; }
+  #hud .top-right .icon-button { width: 34px !important; padding: 0 !important; }
 
-  .top-left .stat-label {
-    margin: 3px 0 2px;
-    font-size: 8px;
+  #hud .bottom-center {
+    bottom: max(8px, env(safe-area-inset-bottom)) !important;
+    gap: 3px !important;
   }
-
-  .top-left .bar { height: 4px; }
-  .top-left .resources {
-    margin-top: 6px;
-    padding-top: 5px;
-    font-size: 10px;
+  #hud .hotbar { gap: 2px !important; padding: 3px !important; }
+  #hud .slot {
+    width: clamp(32px, 6vw, 44px) !important;
+    height: 36px !important;
+    padding: 3px !important;
+    font-size: 8px !important;
   }
+  #hud .slot small { font-size: 6px !important; }
+  #hud .craft-button { display: none !important; }
 
-  .bottom-center {
-    bottom: max(10px, env(safe-area-inset-bottom));
-    gap: 4px;
+  #hud .bottom-right {
+    right: max(10px, env(safe-area-inset-right)) !important;
+    bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    gap: 6px !important;
   }
-
-  .hotbar { gap: 3px; padding: 3px; }
-  .slot { width: clamp(36px, 7vw, 52px); height: 38px; padding: 3px 4px; }
-
-  .bottom-right {
-    right: max(12px, env(safe-area-inset-right));
-    bottom: max(12px, env(safe-area-inset-bottom));
-    gap: 7px;
+  #hud .bottom-right .action-button {
+    width: 44px !important;
+    height: 44px !important;
+    font-size: 8px !important;
   }
-
-  .action-btn, .action-button {
-    touch-action: manipulation;
+  #hud .bottom-right .primary-action {
+    width: 52px !important;
+    height: 52px !important;
   }
 }
 
-/* Keep touch controls visible in landscape even on wide phones/tablets. */
 @media (orientation: landscape) and (pointer: coarse) {
-  #hud { pointer-events: none; }
-  #hud button, #stick-base, .touch-zone, .bottom-center { pointer-events: auto; }
-  .top-right { gap: 5px; }
-  .top-right button { min-height: 36px; padding-inline: 9px; font-size: 10px; }
+  #hud { pointer-events: none !important; }
+  #hud .touch-zone,
+  #hud #stick-base,
+  #hud .top-right,
+  #hud .top-right button,
+  #hud .bottom-center,
+  #hud .bottom-center button,
+  #hud .bottom-right,
+  #hud .bottom-right button { pointer-events: auto !important; }
 }
 
-/* A compact HUD should not cover the player's view on short landscape screens. */
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
-  .top-left { transform: scale(.88); transform-origin: top left; }
-  .bottom-center { transform: translateX(-50%) scale(.88); transform-origin: bottom center; }
-  .bottom-right .action-button { width: 48px; height: 48px; }
-  .bottom-right .primary-action { width: 58px; height: 58px; }
+  #hud .touch-zone {
+    width: clamp(104px, 22vh, 132px) !important;
+    height: clamp(104px, 22vh, 132px) !important;
+  }
+  #hud .bottom-center { transform: translateX(-50%) scale(.82); transform-origin: bottom center; }
 }

@@ -62,8 +62,8 @@ export class PlayerController {
     // Avatar front is local +Z; camera stays behind this forward axis.
     const direction=new THREE.Vector3(Math.sin(this.yaw),0,Math.cos(this.yaw));
     const right=new THREE.Vector3(direction.z,0,-direction.x);
-    this.position.addScaledVector(direction,-input.z*speed*dt);
-    this.position.addScaledVector(right,input.x*speed*dt);
+    this.position.addScaledVector(direction,input.z*speed*dt);
+    this.position.addScaledVector(right,-input.x*speed*dt);
     const ground=this.getGroundHeight(this.position.x,this.position.z);
     if(this.keys.has('Space')&&this.grounded){this.jumpVelocity=7;this.grounded=false;}
     if(!this.grounded){this.jumpVelocity-=19*dt;this.position.y+=this.jumpVelocity*dt;if(this.position.y<ground){this.position.y=ground;this.jumpVelocity=0;this.grounded=true;}}

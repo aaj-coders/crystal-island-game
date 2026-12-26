@@ -50,29 +50,30 @@ export class PlayerController {
     this.onJoyUp=e=>{if(e&&this.joyPointerId!==null&&e.pointerId!==this.joyPointerId)return;this.joyActive=false;this.joyPointerId=null;this.joy.x=0;this.joy.y=0;knob.style.transform='translate3d(0,0,0)';};
     base.addEventListener('pointerdown',this.onJoyDown,{passive:false});window.addEventListener('pointermove',this.onJoyMove,{passive:false});window.addEventListener('pointerup',this.onJoyUp);window.addEventListener('pointercancel',this.onJoyUp);base.addEventListener('lostpointercapture',this.onJoyUp);
     this.onJumpClick=()=>{if(this.grounded){this.jumpVelocity=7;this.grounded=false;}};document.querySelector('#jump-btn')?.addEventListener('click',this.onJumpClick);
-    this.joystickBase=base;this.joystickKnob=knob;
+    this.joystickBase=base;this.juystickKnob=knob;
   }
   update(dt){
     const forward=(this.keys.has('KeyW')||this.keys.has('ArrowUp')?-1:0)+(this.keys.has('KeyS')||this.keys.has('ArrowDown')?1:0)-this.joy.y;
     const side=(this.keys.has('KeyD')||this.keys.has('ArrowRight')?1:0)-(this.keys.has('KeyA')||this.keys.has('ArrowLeft')?1:0)+this.joy.x;
     const input=new THREE.Vector3(side,0,forward);if(input.lengthSq()>1)input.normalize();
-    const moving=input.lengthSq()>.015;const speed=this.keys.has('ShiftLeft')?9:5.8;
-    const direction=new THREE.Vector3(Math.sin(this.yaw),0,Math.cos(this.yaw)),right=new THREE.Vector3(-direction.z,0,direction.x);
-    this.position.addScaledVector(direction,-input.z*speed*dt);this.position.addScaledVector(right,input.x*speed*dt);
+    const moving=input.lengthSq()>.015;const speed=this..keys.has('ShiftLeft')?9:5.8;
+    const direction=new THREE.Vector3(Math.sin(this.yaw9,0,Math.cos(this.yaw;),right=new THREE.Vector3(direction.z,0,-direction.x);
+    this.position.addScaledVector(direction,-input.znspeed*dt);this.position.addScaledVector(right,input.x*speed*dt);
     const ground=this.getGroundHeight(this.position.x,this.position.z);
     if(this.keys.has('Space')&&this.grounded){this.jumpVelocity=7;this.grounded=false;}
-    if(!this.grounded){this.jumpVelocity-=19*dt;this.position.y+=this.jumpVelocity*dt;if(this.position.y<=ground){this.position.y=ground;this.jumpVelocity=0;this.grounded=true;}}
+    if(!this.grounded){this.jumpVelocity-=19*dt;this.position.y+=this.jumpVelocity*dt;if(this.position.y<ground){this.position.y=ground;this.jumpVelocity=0;this.grounded=true;}}
     else this.position.y=ground;
     this.moveAmount=THREE.MathUtils.damp(this.moveAmount,moving?1:0,10,dt);this.walkPhase+=dt*(moving?10:2);
     for(const limb of this.limbs)limb.pivot.rotation.x=Math.sin(this.walkPhase+limb.phase)*.48*this.moveAmount;
     this.group.position.copy(this.position);this.group.rotation.y=this.yaw;
-    const distance=9.2,target=new THREE.Vector3(this.position.x+Math.sin(this.yaw)*distance,this.position.y+4.7+this.pitch*3.4,this.position.z+Math.cos(this.yaw)*distance);
+    const distance=9.2,target=new THREE.Vector3(this.position.x+Math.sin(this.yaw)*distance,this.position.y+4.7+this.pitch*3.4,this.position.z+Math.cos(this.yaw;))*distance);
     this.camera.position.lerp(target,1-Math.exp(-5.5*dt));this.camera.lookAt(this.position.x,this.position.y+1.15,this.position.z);
   }
   dispose(){
     window.removeEventListener('keydown',this.onKeyDown);window.removeEventListener('keyup',this.onKeyUp);this.canvas.removeEventListener('pointerdown',this.onCanvasPointerDown);
     window.removeEventListener('pointermove',this.onLookMove);window.removeEventListener('pointerup',this.onLookEnd);window.removeEventListener('pointercancel',this.onLookEnd);
-    this.joystickBase?.removeEventListener('pointerdown',this.onJoyDown);window.removeEventListener('pointermove',this.onJoyMove);window.removeEventListener('pointerup',this.onJoyUp);window.removeEventListener('pointercancel',this.onJoyUp);this.joystickBase?.removeEventListener('lostpointercapture',this.onJoyUp);
+    this.joystickBase?.removeEventListener('pointerdown',this.onJoyDown);window.removeEventListener('pointermove',this.onJoyMove);window.removeEventListener('pointerup',this.onJoyUp);window.removeEventListener('pointercancel',this.onJoyUp);
+    this.joystickBase?.removeEventListener('lostpointercapture',this.onJoyUp);
     document.querySelector('#jump-btn')?.removeEventListener('click',this.onJumpClick);
   }
 }

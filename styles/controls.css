@@ -1,14 +1,88 @@
-/* Input and help-panel refinements */
-#game-root, #game-canvas { touch-action: none; }
-#stick-base { touch-action: none; user-select: none; -webkit-user-select: none; }
-#stick-knob { pointer-events: none; will-change: transform; }
-.desktop-hint, .keyboard-hint, .controls-hint { display: none !important; }
-.settings-section { margin-top: 20px; }
-.settings-section h3 { margin: 0 0 8px; color: var(--mint); font: 800 12px 'Barlow Condensed', sans-serif; letter-spacing: .16em; }
-.settings-section .system-row { gap: 12px; }
-.settings-section .system-row span:first-child { color: var(--muted); }
-.settings-section .system-row span:last-child { text-align: right; color: var(--text); }
+/* Landscape touch HUD: compact, uncluttered and always show the mobile joystick. */
 @media (pointer: coarse) {
-  #stick-base { cursor: grab; }
-  #stick-base:active { cursor: grabbing; }
+  .touch-zone {
+    display: flex !important;
+    position: absolute;
+    left: max(14px, env(safe-area-inset-left));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 35;
+    pointer-events: auto;
+  }
+
+  #stick-base {
+    width: clamp(92px, 17vh, 132px);
+    height: clamp(92px, 17vh, 132px);
+    touch-action: none;
+    pointer-events: auto;
+    position: relative;
+  }
+
+  #stick-knob {
+    width: 42%;
+    height: 42%;
+    pointer-events: none;
+    transform: translate3d(0,0,0);
+  }
+
+  /* Remove decorative/status clutter from the actual play area. */
+  .top-left .identity,
+  .world-hint,
+  .desktop-hint,
+  .keyboard-hint,
+  .controls-hint {
+    display: none !important;
+  }
+
+  .top-left {
+    width: clamp(138px, 20vw, 190px) !important;
+    padding: 8px 10px !important;
+    border-radius: 8px !important;
+    backdrop-filter: blur(8px);
+  }
+
+  .top-left .stat-label {
+    margin: 3px 0 2px;
+    font-size: 8px;
+  }
+
+  .top-left .bar { height: 4px; }
+  .top-left .resources {
+    margin-top: 6px;
+    padding-top: 5px;
+    font-size: 10px;
+  }
+
+  .bottom-center {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+
+  .hotbar { gap: 3px; padding: 3px; }
+  .slot { width: clamp(36px, 7vw, 52px); height: 38px; padding: 3px 4px; }
+
+  .bottom-right {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    gap: 7px;
+  }
+
+  .action-btn, .action-button {
+    touch-action: manipulation;
+  }
+}
+
+/* Keep touch controls visible in landscape even on wide phones/tablets. */
+@media (orientation: landscape) and (pointer: coarse) {
+  #hud { pointer-events: none; }
+  #hud button, #stick-base, .touch-zone, .bottom-center { pointer-events: auto; }
+  .top-right { gap: 5px; }
+  .top-right button { min-height: 36px; padding-inline: 9px; font-size: 10px; }
+}
+
+/* A compact HUD should not cover the player's view on short landscape screens. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .top-left { transform: scale(.88); transform-origin: top left; }
+  .bottom-center { transform: translateX(-50%) scale(.88); transform-origin: bottom center; }
+  .bottom-right .action-button { width: 48px; height: 48px; }
+  .bottom-right .primary-action { width: 58px; height: 58px; }
 }

@@ -57,11 +57,11 @@ function createTerrainChunk(cx,cz){
   terrain.position.set(cx*CHUNK_SIZE,0,cz*CHUNK_SIZE); terrain.receiveShadow=true; terrain.frustumCulled=true;
   return terrain;
 }
-function makeInstances(parent,geometry,material,items){
+function makeInstances(parent,geometry,material,items,resourceType=null){
   if(!items.length)return;
   const mesh=new THREE.InstancedMesh(geometry,material,items.length); const o=new THREE.Object3D();
   items.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(p.rx||0,p.ry||0,p.rz||0);o.scale.set(p.sx||1,p.sy||1,p.sz||1);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);if(p.color)mesh.setColorAt(i,new THREE.Color(p.color));});
-  mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);
+  mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.receiveShadow=true;if(resourceType)mesh.userData.resourceType=resourceType;parent.add(mesh);return mesh;
 }
 function buildChunk(cx,cz){
   const group=new THREE.Group();group.position.set(cx*CHUNK_SIZE,0,cz*CHUNK_SIZE);group.name=`TerrainChunk_${cx}_${cz}`;
@@ -82,11 +82,11 @@ function buildChunk(cx,cz){
     rocks[i%3].push({x:lx,y:y+s*.42,z:lz,sx:s*1.35,sy:s*.8,sz:s,ry:hash(i,cz,27)*3});
     if(i%5===0) crystals.push({x:lx+.2,y:y+s+0.65,z:lz,sx:.35,sy:1.1,sz:.35,rz:.16,ry:hash(i,cx,30)});
   }
-  makeInstances(group,shared.trunk,shared.trunkMat,trunks);
+  makeInstances(group,shared.trunk,shared.trunkMat,trunks,'wood');
   // Crown batches use the three foliage palettes for natural colour variation.
   for(let i=0;i<3;i++)makeInstances(group,shared.canopy,shared.leafMats[i],crowns[i]);
-  for(let i=0;i<3;i++)makeInstances(group,shared.rock,shared.rockMats[i],rocks[i]);
-  makeInstances(group,shared.crystal,shared.crystalMat,crystals);
+  for(let i=0;i<3;i++)makeInstances(group,shared.rock,shared.rockMats[i],rocks[i],'stone');
+  makeInstances(group,shared.crystal,shared.crystalMat,crystals,'aether');
   return group;
 }
 
@@ -124,5 +124,15 @@ export function createWorld(scene){
     for(const [key,chunk] of chunks){const [x,z]=key.split(',').map(Number);if(Math.abs(x-cx)>CHUNK_RADIUS||Math.abs(z-cz)>CHUNK_RADIUS){root.remove(chunk);chunk.traverse(o=>{if(o.geometry && o.geometry!==shared.trunk && o.geometry!==shared.canopy && o.geometry!==shared.rock && o.geometry!==shared.crystal)o.geometry.dispose();});chunks.delete(key);}}
   }
   streamAround(new THREE.Vector3(0,0,0));
-  return {update(dt,position){streamAround(position||new THREE.Vector3());if(pendingChunks.length){const next=pendingChunks.shift();if(!chunks.has(next.key))addChunk(next.x,next.z);}const t=performance.now()*.001;centerCrystal.rotation.y=t*.38;centerCrystal.position.y=2.65+Math.sin(t*1.2)*.16;ring.rotation.z=t*.12;motes.rotation.y+=dt*.006;},dispose(){pendingChunks.length=0;for(const c of chunks.values()){root.remove(c);c.traverse(o=>{if(o.geometry && o.geometry!==shared.trunk && o.geometry!==shared.canopy && o.geometry!==shared.rock && o.geometry!==shared.crystal)o.geometry.dispose();});}chunks.clear();root.traverse(o=>{if(o.geometry)o.geometry.dispose();});scene.remove(root);}};
+  const raycaster=new THREE.Raycaster();
+  const gather=(origin,direction,maxDistance=5.8)=>{
+    raycaster.set(origin,direction);raycaster.far=maxDistance;
+    const targets=[];root.traverse(o=>{if(o.isInstancedMesh&&o.userData.resourceType)targets.push(o);});
+    const hit=raycaster.intersectObjects(targets,false)[0];
+    if(!hit||hit.instanceId===undefined)return null;
+    const mesh=hit.object,index=hit.instanceId,matrix=new THREE.Matrix4(),position=new THREE.Vector3(),quaternion=new THREE.Quaternion(),scale=new THREE.Vector3();
+    mesh.getMatrixAt(index,matrix);matrix.decompose(position,quaternion,scale);scale.setScalar(0);matrix.compose(position,quaternion,scale);mesh.setMatrixAt(index,matrix);mesh.instanceMatrix.needsUpdate=true;
+    return {type:mesh.userData.resourceType,amount:1};
+  };
+  return {gather,update(dt,position){streamAround(position||new THREE.Vector3());if(pendingChunks.length){const next=pendingChunks.shift();if(!chunks.has(next.key))addChunk(next.x,next.z);}const t=performance.now()*.001;centerCrystal.rotation.y=t*.38;centerCrystal.position.y=2.65+Math.sin(t*1.2)*.16;ring.rotation.z=t*.12;motes.rotation.y+=dt*.006;},dispose(){pendingChunks.length=0;for(const c of chunks.values()){root.remove(c);c.traverse(o=>{if(o.geometry && o.geometry!==shared.trunk && o.geometry!==shared.canopy && o.geometry!==shared.rock && o.geometry!==shared.crystal)o.geometry.dispose();});}chunks.clear();root.traverse(o=>{if(o.geometry)o.geometry.dispose();});scene.remove(root);}};
 }

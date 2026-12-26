@@ -27,6 +27,19 @@ function animate(now){if(disposed)return;frameId=requestAnimationFrame(animate);
   if(now-qualityCheckAt>2200&&frameCount>24){const avg=frameTotal/frameCount;const cap=Math.min(window.devicePixelRatio||1,maxPixelRatio);const next=avg>26?Math.max(.78,pixelRatio-.1):avg<17?Math.min(cap,pixelRatio+.05):pixelRatio;if(Math.abs(next-pixelRatio)>.015){pixelRatio=next;renderer.setPixelRatio(pixelRatio);renderer.setSize(window.innerWidth,window.innerHeight,false);}frameTotal=0;frameCount=0;qualityCheckAt=now;}
   player.update(dt);world.update(dt,player.position);renderer.render(scene,camera);
 }
+const resourceCounts={wood:0,stone:0,aether:0};
+const resourceElements={wood:document.querySelector('#wood-count'),stone:document.querySelector('#stone-count'),aether:document.querySelector('#aether-count')};
+const interactButton=document.querySelector('#mine-btn');
+function interact(){
+  const origin=player.position.clone().add(new THREE.Vector3(0,1.05,0));
+  const direction=new THREE.Vector3(Math.sin(player.yaw),-.09,Math.cos(player.yaw)).normalize();
+  const found=world.gather(origin,direction);
+  if(!found){ui.showToast('NO RESOURCE IN RANGE — FACE A TREE OR ROCK');return;}
+  resourceCounts[found.type]=(resourceCounts[found.type]||0)+found.amount;
+  const el=resourceElements[found.type];if(el)el.textContent=String(resourceCounts[found.type]);
+  ui.showToast(`+${found.amount} ${found.type.toUpperCase()}`);
+}
+interactButton?.addEventListener('click',interact);
 loading?.remove();animate(previous);
-function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(frameId);window.removeEventListener('resize',resize);player.dispose();ui.dispose();world.dispose?.();renderer.dispose();}
+function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(frameId);window.removeEventListener('resize',resize);player.dispose();interactButton?.removeEventListener('click',interact);ui.dispose();world.dispose?.();renderer.dispose();}
 window.addEventListener('pagehide',dispose,{once:true});

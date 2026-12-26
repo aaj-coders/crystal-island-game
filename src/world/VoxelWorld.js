@@ -1,236 +1,123 @@
 import * as THREE from 'three';
 
-// Shared geometry + materials keep the voxel scene lightweight on mobile.
-const cube = new THREE.BoxGeometry(1, 1, 1);
-const makeMat = (color, roughness = 0.9, metalness = 0) =>
-  new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true });
+const CHUNK_SIZE = 40;
+const CHUNK_RADIUS = 2;
+const SEGMENTS = 20;
+const CHUNK_LIMIT = 25;
+const mat = (color, roughness=0.9, metalness=0) => new THREE.MeshStandardMaterial({color, roughness, metalness, flatShading:true});
+const shared = {
+  trunk: new THREE.CylinderGeometry(0.28,0.42,2.8,6),
+  canopy: new THREE.IcosahedronGeometry(1.65,1),
+  rock: new THREE.IcosahedronGeometry(1,1),
+  crystal: new THREE.OctahedronGeometry(1,0),
+  trunkMat: mat('#76503a'),
+  leafMats: [mat('#285d4a'),mat('#34785a'),mat('#4d9165')],
+  rockMats: [mat('#65747a'),mat('#818c89'),mat('#4c6068')],
+  crystalMat: new THREE.MeshStandardMaterial({color:'#70e4d8',roughness:.2,metalness:.28,emissive:'#126d70',emissiveIntensity:.7}),
+  crystalPurple: new THREE.MeshStandardMaterial({color:'#c18aff',roughness:.18,metalness:.25,emissive:'#552c8b',emissiveIntensity:.8})
+};
 
-function addInstances(parent, material, items) {
-  if (!items.length) return null;
-  const mesh = new THREE.InstancedMesh(cube, material, items.length);
-  mesh.frustumCulled = true;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  const dummy = new THREE.Object3D();
-  items.forEach((item, i) => {
-    dummy.position.set(item.x, item.y, item.z);
-    dummy.rotation.set(item.rx || 0, item.ry || 0, item.rz || 0);
-    dummy.scale.set(item.sx || 1, item.sy || 1, item.sz || 1);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-    if (item.color) mesh.setColorAt(i, new THREE.Color(item.color));
-  });
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  parent.add(mesh);
-  return mesh;
+function hash(x,z,seed=0){const v=Math.sin(x*127.1+z*311.7+seed*74.7)*43758.5453;return v-Math.floor(v);}
+function smoothNoise(x,z){
+  const ix=Math.floor(x), iz=Math.floor(z), fx=x-ix, fz=z-iz;
+  const sx=fx*fx*(3-2*fx), sz=fz*fz*(3-2*fz);
+  const a=hash(ix,iz), b=hash(ix+1,iz), c=hash(ix,iz+1), d=hash(ix+1,iz+1);
+  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a,b,sx),THREE.MathUtils.lerp(c,d,sx),sz);
+}
+export function terrainHeight(x,z){
+  const d=Math.hypot(x,z);
+  const broad=(smoothNoise(x*.018,z*.018)-.5)*13;
+  const detail=(smoothNoise(x*.075+40,z*.075-20)-.5)*2.4;
+  const ridge=Math.max(0,Math.sin(x*.035+smoothNoise(x*.012,z*.012)*2)*Math.cos(z*.04))*2.2;
+  const spawnBlend=THREE.MathUtils.smoothstep(d,7,20);
+  return .55 + (broad+detail+ridge)*spawnBlend;
+}
+function createTerrainChunk(cx,cz){
+  const geometry=new THREE.BufferGeometry();
+  const positions=[], colors=[], indices=[];
+  for(let z=0;z<=SEGMENTS;z++) for(let x=0;x<=SEGMENTS;x++){
+    const wx=cx*CHUNK_SIZE+x/SEGMENTS*CHUNK_SIZE;
+    const wz=cz*CHUNK_SIZE+z/SEGMENTS*CHUNK_SIZE;
+    const h=terrainHeight(wx,wz);
+    positions.push(x/SEGMENTS*CHUNK_SIZE,h,z/SEGMENTS*CHUNK_SIZE);
+    const n=smoothNoise(wx*.12,wz*.12);
+    const rock=THREE.MathUtils.clamp((h-5)/7,0,.8);
+    const grass=new THREE.Color().setRGB(.18+n*.08,.34+n*.12,.19+n*.055);
+    const stone=new THREE.Color('#747e7d');
+    grass.lerp(stone,rock);
+    colors.push(grass.r,grass.g,grass.b);
+  }
+  for(let z=0;z<SEGMENTS;z++) for(let x=0;x<SEGMENTS;x++){
+    const a=z*(SEGMENTS+1)+x,b=a+1,c=a+SEGMENTS+1,d=c+1;
+    indices.push(a,c,b,b,c,d);
+  }
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices); geometry.computeVertexNormals();
+  const terrain=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0}));
+  terrain.position.set(cx*CHUNK_SIZE,0,cz*CHUNK_SIZE); terrain.receiveShadow=true; terrain.frustumCulled=true;
+  return terrain;
+}
+function makeInstances(parent,geometry,material,items){
+  if(!items.length)return;
+  const mesh=new THREE.InstancedMesh(geometry,material,items.length); const o=new THREE.Object3D();
+  items.forEach((p,i)=>{o.position.set(p.x,p.y,p.z);o.rotation.set(p.rx||0,p.ry||0,p.rz||0);o.scale.set(p.sx||1,p.sy||1,p.sz||1);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);if(p.color)mesh.setColorAt(i,new THREE.Color(p.color));});
+  mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);
+}
+function buildChunk(cx,cz){
+  const group=new THREE.Group();group.position.set(cx*CHUNK_SIZE,0,cz*CHUNK_SIZE);group.name=`TerrainChunk_${cx}_${cz}`;
+  const terrain=createTerrainChunk(cx,cz);terrain.position.set(0,0,0);group.add(terrain);
+  const trunks=[],crowns=[[],[],[]],rocks=[[],[],[]],crystals=[];
+  for(let i=0;i<22;i++){
+    const lx=2+hash(cx*31+i,cz*17+i,2)*(CHUNK_SIZE-4),lz=2+hash(cx*13+i,cz*29+i,4)*(CHUNK_SIZE-4);
+    const wx=cx*CHUNK_SIZE+lx,wz=cz*CHUNK_SIZE+lz,d=Math.hypot(wx,wz);
+    if(d<12 || hash(cx+i,cz-i,8)<.28) continue;
+    const y=terrainHeight(wx,wz), scale=.75+hash(i,cx+cz,6)*.7;
+    trees[i%3].push({x:lx,y:y+1.25*scale,z:lz,sx:scale,sy:scale,sz:scale,ry:hash(i,cx,9)*Math.PI*2});
+    trees[(i+1)%3].push({x:lx,y:y+3.1*scale,z:lz,sx:1.05*scale,sy:1.1*scale,sz:1.05*scale,ry:hash(i,cz,7)*Math.PI*2});
+  }
+  for(let i=0;i<13;i++){
+    const lx=hash(i,cx,14)*(CHUNK_SIZE-3)+1.5,lz=hash(i,cz,18)*(CHUNK_SIZE-3)+1.5;
+    const wx=cx*CHUNK_SIZE+lx,wz=cz*CHUNK_SIZE+lz;if(Math.hypot(wx,wz)<10)continue;
+    const y=terrainHeight(wx,wz),s=.65+hash(i,cx+cz,22)*1.1;
+    rocks[i%3].push({x:lx,y:y+s*.42,z:lz,sx:s*1.35,sy:s*.8,sz:s,ry:hash(i,cz,27)*3});
+    if(i%5===0) crystals.push({x:lx+.2,y:y+s+0.65,z:lz,sx:.35,sy:1.1,sz:.35,rz:.16,ry:hash(i,cx,30)});
+  }
+  makeInstances(group,shared.trunk,shared.trunkMat,trunks);
+  // Crown batches use the three foliage palettes for natural colour variation.
+  for(let i=0;i<3;i++)makeInstances(group,shared.canopy,shared.leafMats[i],crowns[i]);
+  for(let i=0;i<3;i++)makeInstances(group,shared.rock,shared.rockMats[i],rocks[i]);
+  makeInstances(group,shared.crystal,shared.crystalMat,crystals);
+  return group;
 }
 
-export function createWorld(scene) {
-  const root = new THREE.Group();
-  root.name = 'RiftfallWorld';
-  scene.add(root);
-
-  const hemi = new THREE.HemisphereLight(0xdff5ff, 0x425b49, 1.65);
-  root.add(hemi);
-
-  const sun = new THREE.DirectionalLight(0xffedcf, 2.15);
-  sun.position.set(-32, 48, 26);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -52;
-  sun.shadow.camera.right = 52;
-  sun.shadow.camera.top = 52;
-  sun.shadow.camera.bottom = -52;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 125;
-  sun.shadow.bias = -0.00025;
-  sun.shadow.normalBias = 0.035;
-  root.add(sun);
-
-  const fill = new THREE.DirectionalLight(0x9bc9d9, 0.55);
-  fill.position.set(28, 16, -30);
-  root.add(fill);
-
-  const groundMat = makeMat('#526f59');
-  const grassMats = [
-    makeMat('#648b65'), makeMat('#73976a'), makeMat('#587e5d'),
-    makeMat('#819c70'), makeMat('#496e55')
-  ];
-  const stoneMats = [makeMat('#65767a'), makeMat('#7d8986'), makeMat('#53656b')];
-  const woodMat = makeMat('#79553c');
-  const barkLight = makeMat('#a0784d');
-  const leafMats = [makeMat('#2e6550'), makeMat('#397858'), makeMat('#4d8962')];
-  const crystalMats = [
-    new THREE.MeshStandardMaterial({ color: '#55c9c8', roughness: 0.22, metalness: 0.35, emissive: '#145b60', emissiveIntensity: 0.55, flatShading: true }),
-    new THREE.MeshStandardMaterial({ color: '#bd77e8', roughness: 0.2, metalness: 0.3, emissive: '#4d1d72', emissiveIntensity: 0.7, flatShading: true })
-  ];
-
-  // Island foundation and layered terrain shelves.
-  const base = new THREE.Mesh(new THREE.BoxGeometry(104, 3, 104), groundMat);
-  base.position.y = -1.65;
-  base.receiveShadow = true;
-  root.add(base);
-
-  const terrain = grassMats.map(() => []);
-  const pathBlocks = [];
-  for (let x = -48; x <= 48; x += 4) {
-    for (let z = -48; z <= 48; z += 4) {
-      const distance = Math.hypot(x, z);
-      if (distance > 48) continue;
-      const ridge = Math.max(0, Math.sin(x * 0.115) * Math.cos(z * 0.12));
-      const height = distance > 17 && ridge > 0.25 ? 0.35 + ridge * 1.25 : 0;
-      const item = { x, y: -0.04 + height / 2, z, sx: 4.02, sy: 0.34 + height, sz: 4.02 };
-      if (Math.abs(x) < 8 && Math.abs(z) < 8) pathBlocks.push({ ...item, color: '#71867d' });
-      else terrain[(Math.abs(x * 7 + z * 3) % terrain.length)].push(item);
-    }
+export function createWorld(scene){
+  const root=new THREE.Group();root.name='Riftfall_StreamedWorld';scene.add(root);
+  scene.background=new THREE.Color('#a8cbd1');scene.fog=new THREE.FogExp2('#a8cbd1',.0028);
+  const hemi=new THREE.HemisphereLight(0xdff6ff,0x465c48,1.55);root.add(hemi);
+  const sun=new THREE.DirectionalLight(0xffe5bd,2.45);sun.position.set(-70,110,55);sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-48;sun.shadow.camera.right=48;sun.shadow.camera.top=48;sun.shadow.camera.bottom=-48;sun.shadow.camera.near=1;sun.shadow.camera.far=220;sun.shadow.bias=-.00018;sun.shadow.normalBias=.025;root.add(sun);
+  const fill=new THREE.DirectionalLight(0x8fc9e5,.62);fill.position.set(60,28,-55);root.add(fill);
+  // Atmospheric sky dome and distant sun provide a clean horizon without a heavy post-process stack.
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(900,24,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,vertexShader:'varying vec3 vWorld; void main(){vec4 w=modelMatrix*vec4(position,1.0);vWorld=w.xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec3 vWorld; void main(){float h=normalize(vWorld).y;vec3 low=vec3(0.72,0.84,0.83);vec3 high=vec3(0.12,0.34,0.48);float t=smoothstep(-0.12,0.82,h);gl_FragColor=vec4(mix(low,high,t),1.0);}' }));root.add(sky);
+  const sunDisc=new THREE.Mesh(new THREE.SphereGeometry(8,20,14),new THREE.MeshBasicMaterial({color:0xffe5bd}));sunDisc.position.set(-260,210,-420);root.add(sunDisc);
+  // Deep water plane under the terrain; opaque material avoids sorting artefacts and ghost trails.
+  const water=new THREE.Mesh(new THREE.PlaneGeometry(2400,2400),mat('#397f91',.32,.08));water.rotation.x=-Math.PI/2;water.position.y=-7;root.add(water);
+  // A distinct central arrival platform anchors the procedural wilderness.
+  const pad=new THREE.Group();pad.position.y=.66;root.add(pad);
+  const padBase=new THREE.Mesh(new THREE.CylinderGeometry(7.2,8,1.15,8),mat('#263f49',.58,.25));padBase.position.y=-.22;padBase.castShadow=true;padBase.receiveShadow=true;pad.add(padBase);
+  const padTop=new THREE.Mesh(new THREE.CylinderGeometry(6.65,6.65,.16,8),mat('#71948b',.42,.12));padTop.position.y=.39;padTop.receiveShadow=true;pad.add(padTop);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(5.8,.13,8,48),new THREE.MeshStandardMaterial({color:'#78e3cf',emissive:'#1c8e83',emissiveIntensity:.55,metalness:.55,roughness:.28}));ring.rotation.x=Math.PI/2;ring.position.y=.5;pad.add(ring);
+  const pylons=[];for(let i=0;i<8;i++){const a=i*Math.PI/4;pylons.push({x:Math.cos(a)*6.5,y:.95,z:Math.sin(a)*6.5,sx:.42,sy:2.6,sz:.42,ry:a});}
+  makeInstances(pad,new THREE.BoxGeometry(1,1,1),mat('#5d7d80',.45,.25),pylons);
+  const centerCrystal=new THREE.Mesh(new THREE.OctahedronGeometry(1.55,1),shared.crystalPurple);centerCrystal.position.set(0,2.65,0);centerCrystal.castShadow=true;pad.add(centerCrystal);
+  const moteCount=180,coords=new Float32Array(moteCount*3);for(let i=0;i<moteCount;i++){coords[i*3]=(hash(i,2)-.5)*150;coords[i*3+1]=2+hash(i,3)*28;coords[i*3+2]=(hash(i,4)-.5)*150;}
+  const moteGeo=new THREE.BufferGeometry();moteGeo.setAttribute('position',new THREE.BufferAttribute(coords,3));const motes=new THREE.Points(moteGeo,new THREE.PointsMaterial({color:'#d7fff0',size:.09,transparent:true,opacity:.32,depthWrite:false}));root.add(motes);
+  const chunks=new Map();let lastCx=Infinity,lastCz=Infinity;const animated=[];
+  function streamAround(position){const cx=Math.floor(position.x/CHUNK_SIZE),cz=Math.floor(position.z/CHUNK_SIZE);if(cx===lastCx&&cz===lastCz)return;lastCx=cx;lastCz=cz;
+    for(let z=cz-CHUNK_RADIUS;z<=cz+CHUNK_RADIUS;z++)for(let x=cx-CHUNK_RADIUS;x<=cx+CHUNK_RADIUS;x++){const key=`${x},${z}`;if(!chunks.has(key)){const chunk=buildChunk(x,z);chunks.set(key,chunk);root.add(chunk);}}
+    for(const [key,chunk] of chunks){const [x,z]=key.split(',').map(Number);if(Math.abs(x-cx)>CHUNK_RADIUS||Math.abs(z-cz)>CHUNK_RADIUS){root.remove(chunk);chunk.traverse(o=>{if(o.geometry)o.geometry.dispose();});chunks.delete(key);}}
   }
-  terrain.forEach((items, i) => addInstances(root, grassMats[i], items));
-  addInstances(root, stoneMats[0], pathBlocks);
-
-  // Natural stepped cliffs around the island perimeter.
-  const cliffItems = [];
-  for (let i = 0; i < 44; i++) {
-    const a = (i / 44) * Math.PI * 2;
-    const r = 46 + Math.sin(i * 2.1) * 1.5;
-    const h = 3.5 + (i % 5) * 1.15;
-    cliffItems.push({ x: Math.cos(a) * r, y: h / 2 - 0.2, z: Math.sin(a) * r, sx: 5.4, sy: h, sz: 5.2, ry: a });
-  }
-  addInstances(root, stoneMats[2], cliffItems);
-
-  // Winding pale-stone trail from spawn toward the outer resource areas.
-  const trailItems = [];
-  for (let i = 0; i < 18; i++) {
-    const t = i / 17;
-    trailItems.push({ x: -4 + t * 24, y: 0.18, z: 4 + Math.sin(t * Math.PI * 2) * 5, sx: 2.7, sy: 0.18, sz: 1.65, ry: -0.25 });
-  }
-  addInstances(root, stoneMats[1], trailItems);
-
-  // Spawn platform with layered trim and corner pylons.
-  const platformMat = makeMat('#263e42', 0.62, 0.18);
-  const trimMat = makeMat('#8de0bd', 0.38, 0.12);
-  const platform = new THREE.Mesh(new THREE.BoxGeometry(13, 0.72, 13), platformMat);
-  platform.position.set(0, 0.12, 0);
-  platform.castShadow = true; platform.receiveShadow = true; root.add(platform);
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.12, 11.6), trimMat);
-  trim.position.set(0, 0.54, 0); root.add(trim);
-  const spawnTop = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.08, 10.8), makeMat('#506c60'));
-  spawnTop.position.set(0, 0.64, 0); root.add(spawnTop);
-  const pillarItems = [];
-  for (const [x, z] of [[-5.5, -5.5], [5.5, -5.5], [-5.5, 5.5], [5.5, 5.5]]) {
-    pillarItems.push({ x, y: 1.25, z, sx: 0.7, sy: 2.2, sz: 0.7 });
-  }
-  addInstances(root, stoneMats[1], pillarItems);
-
-  // Tree clusters: varied silhouettes and layered crowns, batched by material.
-  const trunks = [], crowns = [[], [], []], branches = [];
-  for (let i = 0; i < 48; i++) {
-    const angle = i * 2.399;
-    const radius = 15 + ((i * 13) % 27);
-    const x = Math.cos(angle) * radius;
-    const z = Math.sin(angle) * radius;
-    if (Math.abs(x) < 10 && Math.abs(z) < 10) continue;
-    const height = 2.2 + (i % 4) * 0.35;
-    trunks.push({ x, y: height / 2, z, sx: 0.62, sy: height, sz: 0.62 });
-    branches.push({ x: x + 0.32, y: height * 0.7, z, sx: 0.9, sy: 0.28, sz: 0.3, rz: 0.35 });
-    crowns[i % 3].push({ x, y: height + 0.45, z, sx: 2.55 + (i % 2) * 0.3, sy: 1.55, sz: 2.45 });
-    crowns[(i + 1) % 3].push({ x: x + 0.35, y: height + 1.15, z: z - 0.18, sx: 1.7, sy: 1.25, sz: 1.8 });
-  }
-  addInstances(root, woodMat, trunks);
-  addInstances(root, barkLight, branches);
-  crowns.forEach((items, i) => addInstances(root, leafMats[i], items));
-
-  // Boulder fields and mineral seams.
-  const boulders = [[], [], []];
-  const orePositions = [];
-  for (let i = 0; i < 30; i++) {
-    const angle = i * 2.17;
-    const radius = 18 + ((i * 11) % 25);
-    const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
-    const s = 1.25 + (i % 3) * 0.42;
-    boulders[i % 3].push({ x, y: 0.55, z, sx: s * 1.55, sy: s, sz: s * 1.3, ry: i * 0.47, rz: 0.12 * (i % 3) });
-    if (i % 4 === 0) orePositions.push({ x: x + 0.25, y: 1.25, z: z - 0.1, sx: 0.35, sy: 1.15, sz: 0.35, rz: 0.16 });
-  }
-  boulders.forEach((items, i) => addInstances(root, stoneMats[i], items));
-  addInstances(root, crystalMats[0], orePositions);
-
-  // Resource landmarks: distinct wood, granite, alloy and aether silhouettes.
-  const resourceGroup = new THREE.Group();
-  resourceGroup.name = 'ResourceLandmarks';
-  root.add(resourceGroup);
-  const landmarks = [
-    { x: 13, z: -18, color: '#b57a49', type: 'tree' },
-    { x: -19, z: -14, color: '#83908b', type: 'stone' },
-    { x: 21, z: 15, color: '#58a9d2', type: 'alloy' },
-    { x: -22, z: 19, color: '#c17be8', type: 'aether' }
-  ];
-  const animated = [];
-  landmarks.forEach((node, index) => {
-    const group = new THREE.Group();
-    group.position.set(node.x, 0.25, node.z);
-    resourceGroup.add(group);
-    const material = index === 3 ? crystalMats[1] : index === 2 ? makeMat(node.color, 0.3, 0.45) : makeMat(node.color);
-    const core = new THREE.Mesh(new THREE.BoxGeometry(index === 0 ? 1.4 : 1.1, index === 0 ? 3.2 : 2.3, index === 0 ? 1.4 : 1.1), material);
-    core.position.y = index === 0 ? 1.6 : 1.15;
-    core.castShadow = true; group.add(core);
-    if (index === 0) {
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.4, 3.8), leafMats[1]);
-      canopy.position.y = 3.2; canopy.castShadow = true; group.add(canopy);
-    } else {
-      const shard = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.8, 0.48), material);
-      shard.position.set(0.75, 1.4, 0.2); shard.rotation.z = 0.22; shard.rotation.y = 0.45; group.add(shard);
-      animated.push({ mesh: group, phase: index * 1.4 });
-    }
-  });
-
-  // Water is opaque (no transparent sorting trails); animated surface gives life without ghosting.
-  const waterMat = new THREE.MeshStandardMaterial({ color: '#3f9ca4', roughness: 0.28, metalness: 0.12 });
-  const water = new THREE.Mesh(new THREE.BoxGeometry(16, 0.22, 11), waterMat);
-  water.position.set(30, 0.02, -23);
-  water.receiveShadow = true;
-  root.add(water);
-
-  // Distant layered mesas give the island a clear horizon and sense of scale.
-  const mesaItems = [];
-  for (let i = 0; i < 24; i++) {
-    const x = -58 + i * 5;
-    const h = 7 + (i % 5) * 2;
-    mesaItems.push({ x, y: h / 2 - 1, z: -60, sx: 5.4, sy: h, sz: 7 });
-  }
-  addInstances(root, stoneMats[2], mesaItems);
-
-  // Soft, sparse atmospheric motes; Points avoid hundreds of separate draw calls.
-  const moteCount = 90;
-  const motePositions = new Float32Array(moteCount * 3);
-  for (let i = 0; i < moteCount; i++) {
-    motePositions[i * 3] = ((i * 37) % 86) - 43;
-    motePositions[i * 3 + 1] = 1.8 + ((i * 17) % 18);
-    motePositions[i * 3 + 2] = ((i * 53) % 86) - 43;
-  }
-  const moteGeometry = new THREE.BufferGeometry();
-  moteGeometry.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
-  const motes = new THREE.Points(moteGeometry, new THREE.PointsMaterial({ color: '#d4f5df', size: 0.11, transparent: true, opacity: 0.38, sizeAttenuation: true, depthWrite: false }));
-  root.add(motes);
-
-  return {
-    update(dt) {
-      const time = performance.now() * 0.001;
-      animated.forEach(({ mesh, phase }) => {
-        mesh.position.y = 0.25 + Math.sin(time * 1.25 + phase) * 0.16;
-        mesh.rotation.y = Math.sin(time * 0.45 + phase) * 0.08;
-      });
-      water.position.y = 0.02 + Math.sin(time * 0.8) * 0.035;
-      motes.rotation.y += dt * 0.012;
-    },
-    dispose() {
-      root.traverse((object) => {
-        if (object.geometry) object.geometry.dispose();
-        if (object.material) {
-          if (Array.isArray(object.material)) object.material.forEach((m) => m.dispose());
-          else object.material.dispose();
-        }
-      });
-      scene.remove(root);
-    }
-  };
+  streamAround(new THREE.Vector3(0,0,0));
+  return {update(dt,position){streamAround(position||new THREE.Vector3());const t=performance.now()*.001;centerCrystal.rotation.y=t*.38;centerCrystal.position.y=2.65+Math.sin(t*1.2)*.16;ring.rotation.z=t*.12;motes.rotation.y+=dt*.006;},dispose(){for(const c of chunks.values()){root.remove(c);c.traverse(o=>{if(o.geometry&&![shared.trunk,shared.canopy,shared.rock,shared.crystal].includes(o.geometry))o.geometry.dispose();});}chunks.clear();root.traverse(o=>{if(o.geometry)o.geometry.dispose();});scene.remove(root);}};
 }

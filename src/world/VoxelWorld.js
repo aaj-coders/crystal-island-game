@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const CHUNK_SIZE = 40;
 const CHUNK_RADIUS = 2;
-const SEGMENTS = 20;
+const SEGMENTS = 28;
 const mat = (color, roughness=0.9, metalness=0) => new THREE.MeshStandardMaterial({color, roughness, metalness, flatShading:true});
 const shared = {
   trunk: new THREE.CylinderGeometry(0.28,0.42,2.8,6),
@@ -25,11 +25,12 @@ function smoothNoise(x,z){
 }
 export function terrainHeight(x,z){
   const d=Math.hypot(x,z);
-  const broad=(smoothNoise(x*.018,z*.018)-.5)*13;
-  const detail=(smoothNoise(x*.075+40,z*.075-20)-.5)*2.4;
-  const ridge=Math.max(0,Math.sin(x*.035+smoothNoise(x*.012,z*.012)*2)*Math.cos(z*.04))*2.2;
+  const broad=(smoothNoise(x*.018,z*.018)-.5)*15;
+  const mid=(smoothNoise(x*.052+40,z*.052-20)-.5)*4.2;
+  const detail=(smoothNoise(x*.16-17,z*.16+31)-.5)*1.35;
+  const ridge=Math.max(0,Math.sin(x*.035+smoothNoise(x*.012,z*.012)*2)*Math.cos(z*.04))*3.1;
   const spawnBlend=THREE.MathUtils.smoothstep(d,7,20);
-  return .55 + (broad+detail+ridge)*spawnBlend;
+  return .55 + (broad+mid+detail+ridge)*spawnBlend;
 }
 function createTerrainChunk(cx,cz){
   const geometry=new THREE.BufferGeometry();
@@ -39,10 +40,10 @@ function createTerrainChunk(cx,cz){
     const wz=cz*CHUNK_SIZE+z/SEGMENTS*CHUNK_SIZE;
     const h=terrainHeight(wx,wz);
     positions.push(x/SEGMENTS*CHUNK_SIZE,h,z/SEGMENTS*CHUNK_SIZE);
-    const n=smoothNoise(wx*.12,wz*.12);
-    const rock=THREE.MathUtils.clamp((h-5)/7,0,.8);
-    const grass=new THREE.Color().setRGB(.18+n*.08,.34+n*.12,.19+n*.055);
-    const stone=new THREE.Color('#747e7d');
+    const n=smoothNoise(wx*.12,wz*.12), fine=smoothNoise(wx*.42+8,wz*.42-5);
+    const rock=THREE.MathUtils.clamp((h-4)/8,0,.88);
+    const grass=new THREE.Color().setRGB(.13+n*.10+fine*.035,.29+n*.13+fine*.045,.13+n*.065+fine*.025);
+    const stone=new THREE.Color().setRGB(.34+fine*.08,.37+fine*.08,.36+fine*.07);
     grass.lerp(stone,rock);
     colors.push(grass.r,grass.g,grass.b);
   }
@@ -73,7 +74,10 @@ function buildChunk(cx,cz){
     if(d<12 || hash(cx+i,cz-i,8)<.28) continue;
     const y=terrainHeight(wx,wz), scale=.75+hash(i,cx+cz,6)*.7;
     trunks.push({x:lx,y:y+1.25*scale,z:lz,sx:scale,sy:scale,sz:scale,ry:hash(i,cx,9)*Math.PI*2});
-    crowns[(i+1)%3].push({x:lx,y:y+3.1*scale,z:lz,sx:1.05*scale,sy:1.1*scale,sz:1.05*scale,ry:hash(i,cz,7)*Math.PI*2});
+    const palette=(i+1)%3, leafY=y+3.0*scale, leafR=hash(i,cx+cz,11)*Math.PI*2;
+    crowns[palette].push({x:lx,y:leafY,z:lz,sx:1.02*scale,sy:1.02*scale,sz:1.02*scale,ry:leafR});
+    crowns[(palette+1)%3].push({x:lx-.72*scale,y:leafY-.28*scale,z:lz+.18*scale,sx:.76*scale,sy:.78*scale,sz:.78*scale,ry:leafR+1.7});
+    crowns[(palette+2)%3].push({x:lx+.62*scale,y:leafY-.22*scale,z:lz-.24*scale,sx:.72*scale,sy:.76*scale,sz:.74*scale,ry:leafR+3.1});
   }
   for(let i=0;i<13;i++){
     const lx=hash(i,cx,14)*(CHUNK_SIZE-3)+1.5,lz=hash(i,cz,18)*(CHUNK_SIZE-3)+1.5;
@@ -101,7 +105,9 @@ export function createWorld(scene){
   const sky=new THREE.Mesh(new THREE.SphereGeometry(900,24,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,vertexShader:'varying vec3 vWorld; void main(){vec4 w=modelMatrix*vec4(position,1.0);vWorld=w.xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec3 vWorld; void main(){float h=normalize(vWorld).y;vec3 low=vec3(0.72,0.84,0.83);vec3 high=vec3(0.12,0.34,0.48);float t=smoothstep(-0.12,0.82,h);gl_FragColor=vec4(mix(low,high,t),1.0);}' }));root.add(sky);
   const sunDisc=new THREE.Mesh(new THREE.SphereGeometry(8,20,14),new THREE.MeshBasicMaterial({color:0xffe5bd}));sunDisc.position.set(-260,210,-420);root.add(sunDisc);
   // Deep water plane under the terrain; opaque material avoids sorting artefacts and ghost trails.
-  const water=new THREE.Mesh(new THREE.PlaneGeometry(2400,2400),mat('#397f91',.32,.08));water.rotation.x=-Math.PI/2;water.position.y=-7;root.add(water);
+  const waterUniforms={uTime:{value:0}};
+  const waterMaterial=new THREE.ShaderMaterial({uniforms:waterUniforms,vertexShader:'uniform float uTime; varying vec2 vUv; varying vec3 vWorld; void main(){vUv=uv; vec3 p=position; p.z += sin(p.x*.018+uTime*.7)*.22 + cos(p.y*.025-uTime*.55)*.16; vec4 world=modelMatrix*vec4(p,1.0); vWorld=world.xyz; gl_Position=projectionMatrix*viewMatrix*world;}',fragmentShader:'uniform float uTime; varying vec2 vUv; varying vec3 vWorld; void main(){float a=sin(vWorld.x*.035+uTime*.7)*cos(vWorld.z*.028-uTime*.5); float b=sin((vWorld.x+vWorld.z)*.075-uTime*.9); float glint=smoothstep(.72,.98,a*.5+b*.5); vec3 deep=vec3(.035,.19,.25); vec3 shallow=vec3(.10,.39,.46); vec3 col=mix(deep,shallow,.28+.16*a); col+=vec3(.12,.22,.22)*glint*.22; gl_FragColor=vec4(col,1.0);}',side:THREE.DoubleSide});
+  const water=new THREE.Mesh(new THREE.PlaneGeometry(2400,2400,1,1),waterMaterial);water.rotation.x=-Math.PI/2;water.position.y=-7;root.add(water);
   // A distinct central arrival platform anchors the procedural wilderness.
   const pad=new THREE.Group();pad.position.y=.66;root.add(pad);
   const padBase=new THREE.Mesh(new THREE.CylinderGeometry(7.2,8,1.15,8),mat('#263f49',.58,.25));padBase.position.y=-.22;padBase.castShadow=true;padBase.receiveShadow=true;pad.add(padBase);
@@ -110,6 +116,12 @@ export function createWorld(scene){
   const pylons=[];for(let i=0;i<8;i++){const a=i*Math.PI/4;pylons.push({x:Math.cos(a)*6.5,y:.95,z:Math.sin(a)*6.5,sx:.42,sy:2.6,sz:.42,ry:a});}
   makeInstances(pad,new THREE.BoxGeometry(1,1,1),mat('#5d7d80',.45,.25),pylons);
   const centerCrystal=new THREE.Mesh(new THREE.OctahedronGeometry(1.55,1),shared.crystalPurple);centerCrystal.position.set(0,2.65,0);centerCrystal.castShadow=true;pad.add(centerCrystal);
+  const cloudGeo=new THREE.SphereGeometry(1,7,5);
+  const cloudMat=new THREE.MeshStandardMaterial({color:0xf0fbf5,roughness:1,transparent:true,opacity:.76,depthWrite:false,flatShading:true});
+  const cloudField=new THREE.Group();cloudField.name='DriftingVoxelClouds';
+  const cloudMesh=new THREE.InstancedMesh(cloudGeo,cloudMat,84),cloudDummy=new THREE.Object3D();
+  for(let i=0;i<84;i++){const a=hash(i,41)*Math.PI*2,r=38+hash(i,42)*145,s=2.8+hash(i,43)*5.8;cloudDummy.position.set(Math.cos(a)*r,42+hash(i,44)*24,Math.sin(a)*r);cloudDummy.scale.set(s*1.7,s*.42,s);cloudDummy.rotation.y=a;cloudDummy.updateMatrix();cloudMesh.setMatrixAt(i,cloudDummy.matrix);}
+  cloudMesh.instanceMatrix.needsUpdate=true;cloudField.add(cloudMesh);root.add(cloudField);
   const moteCount=180,coords=new Float32Array(moteCount*3);for(let i=0;i<moteCount;i++){coords[i*3]=(hash(i,2)-.5)*150;coords[i*3+1]=2+hash(i,3)*28;coords[i*3+2]=(hash(i,4)-.5)*150;}
   const moteGeo=new THREE.BufferGeometry();moteGeo.setAttribute('position',new THREE.BufferAttribute(coords,3));const motes=new THREE.Points(moteGeo,new THREE.PointsMaterial({color:'#d7fff0',size:.09,transparent:true,opacity:.32,depthWrite:false}));root.add(motes);
   const chunks=new Map();let lastCx=Infinity,lastCz=Infinity;let pendingChunks=[];
@@ -134,5 +146,5 @@ export function createWorld(scene){
     mesh.getMatrixAt(index,matrix);matrix.decompose(position,quaternion,scale);scale.setScalar(0);matrix.compose(position,quaternion,scale);mesh.setMatrixAt(index,matrix);mesh.instanceMatrix.needsUpdate=true;
     return {type:mesh.userData.resourceType,amount:1};
   };
-  return {gather,update(dt,position){streamAround(position||new THREE.Vector3());if(pendingChunks.length){const next=pendingChunks.shift();if(!chunks.has(next.key))addChunk(next.x,next.z);}const t=performance.now()*.001;centerCrystal.rotation.y=t*.38;centerCrystal.position.y=2.65+Math.sin(t*1.2)*.16;ring.rotation.z=t*.12;motes.rotation.y+=dt*.006;},dispose(){pendingChunks.length=0;for(const c of chunks.values()){root.remove(c);c.traverse(o=>{if(o.geometry && o.geometry!==shared.trunk && o.geometry!==shared.canopy && o.geometry!==shared.rock && o.geometry!==shared.crystal)o.geometry.dispose();});}chunks.clear();root.traverse(o=>{if(o.geometry)o.geometry.dispose();});scene.remove(root);}};
+  return {gather,update(dt,position){streamAround(position||new THREE.Vector3());if(pendingChunks.length){const next=pendingChunks.shift();if(!chunks.has(next.key))addChunk(next.x,next.z);}const t=performance.now()*.001;waterUniforms.uTime.value=t;cloudField.position.x=Math.sin(t*.018)*9;cloudField.position.z=Math.cos(t*.014)*7;centerCrystal.rotation.y=t*.38;centerCrystal.position.y=2.65+Math.sin(t*1.2)*.16;ring.rotation.z=t*.12;motes.rotation.y+=dt*.006;},dispose(){pendingChunks.length=0;for(const c of chunks.values()){root.remove(c);c.traverse(o=>{if(o.geometry && o.geometry!==shared.trunk && o.geometry!==shared.canopy && o.geometry!==shared.rock && o.geometry!==shared.crystal)o.geometry.dispose();});}chunks.clear();root.traverse(o=>{if(o.geometry)o.geometry.dispose();});scene.remove(root);}};
 }

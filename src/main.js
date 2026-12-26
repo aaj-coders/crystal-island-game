@@ -7,11 +7,11 @@ const canvas=document.querySelector('#game-canvas');
 const loading=document.querySelector('#loading');
 if(!canvas)throw new Error('Game canvas was not found.');
 const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||window.matchMedia('(pointer: coarse)').matches;
-const maxPixelRatio=isMobile?1.15:1.6;
+const maxPixelRatio=isMobile?1.35:1.8;
 const renderer=new THREE.WebGLRenderer({canvas,antialias:!isMobile,powerPreference:'high-performance',alpha:false,stencil:false,depth:true,preserveDrawingBuffer:false});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,maxPixelRatio));renderer.setSize(window.innerWidth,window.innerHeight,false);
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
-renderer.shadowMap.enabled=!isMobile;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.info.autoReset=true;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.info.autoReset=true;
 const scene=new THREE.Scene();scene.background=new THREE.Color('#a8cbd1');scene.fog=new THREE.FogExp2('#a8cbd1',.0028);
 const camera=new THREE.PerspectiveCamera(64,window.innerWidth/window.innerHeight,.1,1200);camera.position.set(0,5.3,10);
 const world=createWorld(scene);
@@ -24,7 +24,7 @@ function resize(){if(disposed)return;const w=Math.max(1,window.innerWidth),h=Mat
 window.addEventListener('resize',resize,{passive:true});
 function animate(now){if(disposed)return;frameId=requestAnimationFrame(animate);const frameMs=Math.min(now-previous,50),dt=frameMs/1000;previous=now;
   frameTotal+=frameMs;frameCount++;
-  if(now-qualityCheckAt>2200&&frameCount>24){const avg=frameTotal/frameCount;const cap=Math.min(window.devicePixelRatio||1,maxPixelRatio);const next=avg>26?Math.max(.78,pixelRatio-.1):avg<17?Math.min(cap,pixelRatio+.05):pixelRatio;if(Math.abs(next-pixelRatio)>.015){pixelRatio=next;renderer.setPixelRatio(pixelRatio);renderer.setSize(window.innerWidth,window.innerHeight,false);}frameTotal=0;frameCount=0;qualityCheckAt=now;}
+  if(now-qualityCheckAt>2200&&frameCount>24){const avg=frameTotal/frameCount;const cap=Math.min(window.devicePixelRatio||1,maxPixelRatio);const next=avg>24?Math.max(.72,pixelRatio-.12):avg<16?Math.min(cap,pixelRatio+.06):pixelRatio;if(Math.abs(next-pixelRatio)>.015){pixelRatio=next;renderer.setPixelRatio(pixelRatio);renderer.setSize(window.innerWidth,window.innerHeight,false);}frameTotal=0;frameCount=0;qualityCheckAt=now;}
   player.update(dt);world.update(dt,player.position);renderer.render(scene,camera);
 }
 const resourceCounts={wood:0,stone:0,aether:0};

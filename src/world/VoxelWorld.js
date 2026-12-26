@@ -3,7 +3,6 @@ import * as THREE from 'three';
 const CHUNK_SIZE = 40;
 const CHUNK_RADIUS = 2;
 const SEGMENTS = 20;
-const CHUNK_LIMIT = 25;
 const mat = (color, roughness=0.9, metalness=0) => new THREE.MeshStandardMaterial({color, roughness, metalness, flatShading:true});
 const shared = {
   trunk: new THREE.CylinderGeometry(0.28,0.42,2.8,6),
@@ -67,14 +66,14 @@ function makeInstances(parent,geometry,material,items){
 function buildChunk(cx,cz){
   const group=new THREE.Group();group.position.set(cx*CHUNK_SIZE,0,cz*CHUNK_SIZE);group.name=`TerrainChunk_${cx}_${cz}`;
   const terrain=createTerrainChunk(cx,cz);terrain.position.set(0,0,0);group.add(terrain);
-  const trunks=[],trees=[[],[],[]],crowns=[[],[],[]],rocks=[[],[],[]],crystals=[];
+  const trunks=[],crowns=[[],[],[]],rocks=[[],[],[]],crystals=[];
   for(let i=0;i<22;i++){
     const lx=2+hash(cx*31+i,cz*17+i,2)*(CHUNK_SIZE-4),lz=2+hash(cx*13+i,cz*29+i,4)*(CHUNK_SIZE-4);
     const wx=cx*CHUNK_SIZE+lx,wz=cz*CHUNK_SIZE+lz,d=Math.hypot(wx,wz);
     if(d<12 || hash(cx+i,cz-i,8)<.28) continue;
     const y=terrainHeight(wx,wz), scale=.75+hash(i,cx+cz,6)*.7;
-    trees[i%3].push({x:lx,y:y+1.25*scale,z:lz,sx:scale,sy:scale,sz:scale,ry:hash(i,cx,9)*Math.PI*2});
-    trees[(i+1)%3].push({x:lx,y:y+3.1*scale,z:lz,sx:1.05*scale,sy:1.1*scale,sz:1.05*scale,ry:hash(i,cz,7)*Math.PI*2});
+    trunks.push({x:lx,y:y+1.25*scale,z:lz,sx:scale,sy:scale,sz:scale,ry:hash(i,cx,9)*Math.PI*2});
+    crowns[(i+1)%3].push({x:lx,y:y+3.1*scale,z:lz,sx:1.05*scale,sy:1.1*scale,sz:1.05*scale,ry:hash(i,cz,7)*Math.PI*2});
   }
   for(let i=0;i<13;i++){
     const lx=hash(i,cx,14)*(CHUNK_SIZE-3)+1.5,lz=hash(i,cz,18)*(CHUNK_SIZE-3)+1.5;
@@ -113,11 +112,17 @@ export function createWorld(scene){
   const centerCrystal=new THREE.Mesh(new THREE.OctahedronGeometry(1.55,1),shared.crystalPurple);centerCrystal.position.set(0,2.65,0);centerCrystal.castShadow=true;pad.add(centerCrystal);
   const moteCount=180,coords=new Float32Array(moteCount*3);for(let i=0;i<moteCount;i++){coords[i*3]=(hash(i,2)-.5)*150;coords[i*3+1]=2+hash(i,3)*28;coords[i*3+2]=(hash(i,4)-.5)*150;}
   const moteGeo=new THREE.BufferGeometry();moteGeo.setAttribute('position',new THREE.BufferAttribute(coords,3));const motes=new THREE.Points(moteGeo,new THREE.PointsMaterial({color:'#d7fff0',size:.09,transparent:true,opacity:.32,depthWrite:false}));root.add(motes);
-  const chunks=new Map();let lastCx=Infinity,lastCz=Infinity;const animated=[];
+  const chunks=new Map();let lastCx=Infinity,lastCz=Infinity;let pendingChunks=[];
+  function addChunk(cx,cz){const key=`${cx},${cz}`;if(chunks.has(key))return;const chunk=buildChunk(cx,cz);chunks.set(key,chunk);root.add(chunk);}
   function streamAround(position){const cx=Math.floor(position.x/CHUNK_SIZE),cz=Math.floor(position.z/CHUNK_SIZE);if(cx===lastCx&&cz===lastCz)return;lastCx=cx;lastCz=cz;
-    for(let z=cz-CHUNK_RADIUS;z<=cz+CHUNK_RADIUS;z++)for(let x=cx-CHUNK_RADIUS;x<=cx+CHUNK_RADIUS;x++){const key=`${x},${z}`;if(!chunks.has(key)){const chunk=buildChunk(x,z);chunks.set(key,chunk);root.add(chunk);}}
-    for(const [key,chunk] of chunks){const [x,z]=key.split(',').map(Number);if(Math.abs(x-cx)>CHUNK_RADIUS||Math.abs(z-cz)>CHUNK_RADIUS){root.remove(chunk);chunk.traverse(o=>{if(o.geometry)o.geometry.dispose();});chunks.delete(key);}}
+    // Keep the player's current chunk available immediately; queue the surrounding
+    // terrain so low-memory phones never freeze while all 25 chunks are constructed.
+    addChunk(cx,cz);
+    const wanted=[];
+    for(let z=cz-CHUNK_RADIUS;z<=cz+CHUNK_RADIUS;z++)for(let x=cx-CHUNK_RADIUS;x<=cx+CHUNK_RADIUS;x++){const key=`${x},${z}`;if(!chunks.has(key))wanted.push({x,z,key,d:(x-cx)*(x-cx)+(z-cz)*(z-cz)});}
+    wanted.sort((a,b)=>a.d-b.d);pendingChunks=wanted;
+    for(const [key,chunk] of chunks){const [x,z]=key.split(',').map(Number);if(Math.abs(x-cx)>CHUNK_RADIUS||Math.abs(z-cz)>CHUNK_RADIUS){root.remove(chunk);chunk.traverse(o=>{if(o.geometry && o.geometry!==shared.trunk && o.geometry!==shared.canopy && o.geometry!==shared.rock && o.geometry!==shared.crystal)o.geometry.dispose();});chunks.delete(key);}}
   }
   streamAround(new THREE.Vector3(0,0,0));
-  return {update(dt,position){streamAround(position||new THREE.Vector3());const t=performance.now()*.001;centerCrystal.rotation.y=t*.38;centerCrystal.position.y=2.65+Math.sin(t*1.2)*.16;ring.rotation.z=t*.12;motes.rotation.y+=dt*.006;},dispose(){for(const c of chunks.values()){root.remove(c);c.traverse(o=>{if(o.geometry&&![shared.trunk,shared.canopy,shared.rock,shared.crystal].includes(o.geometry))o.geometry.dispose();});}chunks.clear();root.traverse(o=>{if(o.geometry)o.geometry.dispose();});scene.remove(root);}};
+  return {update(dt,position){streamAround(position||new THREE.Vector3());if(pendingChunks.length){const next=pendingChunks.shift();if(!chunks.has(next.key))addChunk(next.x,next.z);}const t=performance.now()*.001;centerCrystal.rotation.y=t*.38;centerCrystal.position.y=2.65+Math.sin(t*1.2)*.16;ring.rotation.z=t*.12;motes.rotation.y+=dt*.006;},dispose(){pendingChunks.length=0;for(const c of chunks.values()){root.remove(c);c.traverse(o=>{if(o.geometry && o.geometry!==shared.trunk && o.geometry!==shared.canopy && o.geometry!==shared.rock && o.geometry!==shared.crystal)o.geometry.dispose();});}chunks.clear();root.traverse(o=>{if(o.geometry)o.geometry.dispose();});scene.remove(root);}};
 }

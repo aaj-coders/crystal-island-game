@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 
 const mat = (color, roughness=1) => new THREE.MeshStandardMaterial({color,roughness,flatShading:true});
+// Reuse one cube buffer for all block props; dimensions are applied through mesh scale.
+const unitBlockGeometry = new THREE.BoxGeometry(1,1,1);
 function box(parent, x,y,z, sx,sy,sz, material, cast=true){
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);
-  mesh.position.set(x,y,z); mesh.castShadow=cast; mesh.receiveShadow=true; parent.add(mesh); return mesh;
+  const mesh = new THREE.Mesh(unitBlockGeometry,material);
+  mesh.position.set(x,y,z); mesh.scale.set(sx,sy,sz);
+  mesh.castShadow=cast; mesh.receiveShadow=false; parent.add(mesh); return mesh;
 }
 export function createWorld(scene){
   const hemi = new THREE.HemisphereLight('#e6fff1','#536b58',2.0); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff0d2',3.0); sun.position.set(-24,38,20); sun.castShadow=true;
-  sun.shadow.mapSize.set(1024,1024); sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;scene.add(sun);
+  sun.shadow.mapSize.set(512,512); sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;scene.add(sun);
   const groundMat=mat('#527b60'), grass=mat('#6d9468'), darkGrass=mat('#456b55'), stone=mat('#727f7b'), timber=mat('#986c48'), leaf=mat('#39765d'), leaf2=mat('#5c946b'), crystal=mat('#67d8ce');
   box(scene,0,-1.1,0,100,2,100,groundMat,false);
   // Broad modular voxel terrain patches

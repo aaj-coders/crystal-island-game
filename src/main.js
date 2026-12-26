@@ -7,11 +7,16 @@ const canvas = document.querySelector('#game-canvas');
 const loading = document.querySelector('#loading');
 if (!canvas) throw new Error('Game canvas was not found.');
 
-const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches;
+const maxPixelRatio = isMobile ? 1.2 : 1.5;
+const renderer = new THREE.WebGLRenderer({canvas, antialias:!isMobile, powerPreference:'high-performance', alpha:false});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
-renderer.shadowMap.enabled = true;
+// Real-time shadows are expensive on mobile GPUs; keep them for desktop only for now.
+renderer.shadowMap.enabled = !isMobile;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+let currentPixelRatio = Math.min(window.devicePixelRatio || 1, maxPixelRatio);
+let frameSampleTotal = 0, frameSampleCount = 0, lastQualityAdjust = performance.now();
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -31,14 +36,29 @@ function resize(){
   if(disposed) return;
   const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
   camera.aspect = w/h; camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  currentPixelRatio = Math.min(window.devicePixelRatio || 1, maxPixelRatio);
+  renderer.setPixelRatio(currentPixelRatio);
   renderer.setSize(w,h,false);
 }
 window.addEventListener('resize', resize, {passive:true});
 function animate(now){
   if(disposed) return;
   frameId = requestAnimationFrame(animate);
-  const dt = Math.min((now-previous)/1000, .05); previous=now;
+  const frameMs = now - previous;
+  const dt = Math.min(frameMs/1000, .05); previous=now;
+  frameSampleTotal += frameMs; frameSampleCount++;
+  if (now - lastQualityAdjust > 1800 && frameSampleCount > 20) {
+    const averageFrameMs = frameSampleTotal / frameSampleCount;
+    const targetRatio = averageFrameMs > 25 ? Math.max(0.8, currentPixelRatio - 0.15)
+      : averageFrameMs < 17 ? Math.min(Math.min(window.devicePixelRatio || 1, maxPixelRatio), currentPixelRatio + 0.05)
+      : currentPixelRatio;
+    if (Math.abs(targetRatio - currentPixelRatio) > 0.02) {
+      currentPixelRatio = targetRatio;
+      renderer.setPixelRatio(currentPixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+    }
+    frameSampleTotal = 0; frameSampleCount = 0; lastQualityAdjust = now;
+  }
   player.update(dt);
   world.update(dt);
   renderer.render(scene,camera);

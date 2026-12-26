@@ -1,23 +1,22 @@
 # Crystal Island: Riftfall
-**Original voxel-tactical survival and battle game — Phase 1 prototype**
+
+**Original voxel-tactical survival and battle game — browser prototype.**
 
 ## Current build
-Phase 1 establishes the Three.js 3D scene, procedural low-poly/voxel-inspired island, third-person player controller, desktop keyboard controls, mobile touch joystick, responsive HUD and placeholder system panels.
+Phase 1 provides a Three.js 3D island, third-person player controller, keyboard and touch movement, and responsive HUD placeholders.
 
-### Controls
-- Desktop: WASD / arrow keys to move, mouse drag to rotate camera, Shift to sprint, Space to jump.
-- Mobile: landscape orientation, left virtual joystick to move, drag the world to rotate camera, Jump button.
+## Step 1 performance pass
+- All block props reuse one unit-cube geometry, reducing repeated GPU geometry allocations.
+- Mobile rendering caps pixel ratio and disables real-time shadow maps to reduce GPU load.
+- Adaptive render resolution steps down when frame times are high and recovers gradually when performance is stable.
+- Desktop retains antialiasing and shadows, with a smaller shadow map.
 
-### Run
-This project uses ES modules and an import map, so open it through a static web server or GitHub Pages rather than file://. Three.js is loaded from jsDelivr.
-- GitHub Pages: open the repository's Pages URL.
-- Local: run any static HTTP server from the project root.
+## Controls
+- Desktop: WASD / arrows to move, mouse drag to rotate camera, Shift to sprint, Space to jump.
+- Mobile: landscape orientation, left joystick to move, drag to rotate camera, Jump button.
 
-## Phases
-1. Core engine, voxel world and responsive HUD — in progress.
-2. Survival, mining and crafting.
-3. Multiplayer synchronization and live player progress.
-4. Matchmaking, PvP combat and polish.
+## Run
+Open the GitHub Pages site or serve the project root with any static HTTP server. Three.js is loaded from jsDelivr, so an internet connection is required.
 
-## Important
-The current Battle, Players and Inventory buttons are clearly marked placeholders. No online multiplayer, persistent inventory, mining or PvP is implemented in Phase 1. A separate authoritative server will be required for later multiplayer phases.
+## Known limitations
+This is still a prototype. Mining, crafting, combat, persistence, multiplayer, bots, matchmaking, and ranks are not implemented yet. Mobile performance must be measured on real devices; adaptive resolution is a safeguard, not a guaranteed frame rate.

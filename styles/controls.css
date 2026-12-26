@@ -1,0 +1,14 @@
+/* Input and help-panel refinements */
+#game-root, #game-canvas { touch-action: none; }
+#stick-base { touch-action: none; user-select: none; -webkit-user-select: none; }
+#stick-knob { pointer-events: none; will-change: transform; }
+.desktop-hint, .keyboard-hint, .controls-hint { display: none !important; }
+.settings-section { margin-top: 20px; }
+.settings-section h3 { margin: 0 0 8px; color: var(--mint); font: 800 12px 'Barlow Condensed', sans-serif; letter-spacing: .16em; }
+.settings-section .system-row { gap: 12px; }
+.settings-section .system-row span:first-child { color: var(--muted); }
+.settings-section .system-row span:last-child { text-align: right; color: var(--text); }
+@media (pointer: coarse) {
+  #stick-base { cursor: grab; }
+  #stick-base:active { cursor: grabbing; }
+}

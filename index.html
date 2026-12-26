@@ -7,6 +7,8 @@
   <meta name="description" content="Crystal Island: Riftfall — Phase 1 playable 3D prototype.">
   <title>Crystal Island: Riftfall — Phase 1</title>
   <link rel="stylesheet" href="./styles/main.css">
+  <link rel="stylesheet" href="./styles/controls.css">
+  <script type="importmap"><script type="application/json"></script></script>
   <script type="importmap">
     {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
   </script>
@@ -28,16 +30,9 @@
         <button id="settings-btn" class="hud-button icon-button" aria-label="Settings">⚙</button>
       </div>
       <div class="world-hint" id="world-hint">RIFT ZONE // EXPLORATION PROTOCOL ACTIVE</div>
-      <div class="bottom-left desktop-hint"><span>W A S D</span> MOVE <span>SHIFT</span> SPRINT <span>SPACE</span> JUMP</div>
-      <div class="bottom-left touch-zone" id="touch-zone"><div id="stick-base"><div id="stick-knob"></div></div><small>MOVE</small></div>
-      <div class="bottom-center">
-        <div class="hotbar" aria-label="Quick inventory"><button class="slot selected">01<small>EMPTY</small></button><button class="slot">02<small>EMPTY</small></button><button class="slot">03<small>EMPTY</small></button><button class="slot">04<small>EMPTY</small></button></div>
-        <button id="craft-btn" class="hud-button craft-button">▦ INVENTORY <span>— PHASE 2</span></button>
-      </div>
-      <div class="bottom-right">
-        <button id="jump-btn" class="action-btn">JUMP</button>
-        <button id="mine-btn" class="action-btn primary-action">INTERACT</button>
-      </div>
+      <div class="bottom-left touch-zone" id="touch-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+      <div class="bottom-center"><div class="hotbar" aria-label="Quick inventory"><button class="slot selected">01<small>EMPTY</small></button><button class="slot">02<small>EMPTY</small></button><button class="slot">03<small>EMPTY</small></button><button class="slot">04<small>EMPTY</small></button></div><button id="craft-btn" class="hud-button craft-button">▣ INVENTORY <small>— PHASE 2</small></button></div>
+      <div class="bottom-right"><button id="jump-btn" class="action-button">JUMP</button><button id="mine-btn" class="action-button primary-action">INTERACT</button></div>
     </section>
     <section id="panel-layer" class="panel-layer" hidden>
       <article class="modal panel" id="active-panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">

@@ -67,7 +67,7 @@ function makeInstances(parent,geometry,material,items){
 function buildChunk(cx,cz){
   const group=new THREE.Group();group.position.set(cx*CHUNK_SIZE,0,cz*CHUNK_SIZE);group.name=`TerrainChunk_${cx}_${cz}`;
   const terrain=createTerrainChunk(cx,cz);terrain.position.set(0,0,0);group.add(terrain);
-  const trunks=[],crowns=[[],[],[]],rocks=[[],[],[]],crystals=[];
+  const trunks=[],trees=[[],[],[]],crowns=[[],[],[]],rocks=[[],[],[]],crystals=[];
   for(let i=0;i<22;i++){
     const lx=2+hash(cx*31+i,cz*17+i,2)*(CHUNK_SIZE-4),lz=2+hash(cx*13+i,cz*29+i,4)*(CHUNK_SIZE-4);
     const wx=cx*CHUNK_SIZE+lx,wz=cz*CHUNK_SIZE+lz,d=Math.hypot(wx,wz);

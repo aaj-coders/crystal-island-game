@@ -1,20 +1,23 @@
-# Crystal Island — The Lost World
+# Crystal Island: Riftfall
+**Original voxel-tactical survival and battle game — Phase 1 prototype**
 
-A free, mobile-friendly browser adventure game.
+## Current build
+Phase 1 establishes the Three.js 3D scene, procedural low-poly/voxel-inspired island, third-person player controller, desktop keyboard controls, mobile touch joystick, responsive HUD and placeholder system panels.
 
-## Play locally
-Open `index.html` in a modern browser. No build tools or external libraries are required.
+### Controls
+- Desktop: WASD / arrow keys to move, mouse drag to rotate camera, Shift to sprint, Space to jump.
+- Mobile: landscape orientation, left virtual joystick to move, drag the world to rotate camera, Jump button.
 
-## Controls
-- Desktop: WASD or arrow keys to move; Space or Enter to interact.
-- Mobile: use the on-screen directional pad and Interact button.
+### Run
+This project uses ES modules and an import map, so open it through a static web server or GitHub Pages rather than file://. Three.js is loaded from jsDelivr.
+- GitHub Pages: open the repository's Pages URL.
+- Local: run any static HTTP server from the project root.
 
-## Objective
-Collect all 8 crystals, avoid the roaming forest spirits, and reach the shrine to finish the adventure.
+## Phases
+1. Core engine, voxel world and responsive HUD — in progress.
+2. Survival, mining and crafting.
+3. Multiplayer synchronization and live player progress.
+4. Matchmaking, PvP combat and polish.
 
-## Publish
-This repository is configured for GitHub Pages from the `main` branch root. The public site is:
-https://aaj-coders.github.io/crystal-island-game/
-
-## Updates
-New versions can be committed to this same repository. The site address stays the same.
+## Important
+The current Battle, Players and Inventory buttons are clearly marked placeholders. No online multiplayer, persistent inventory, mining or PvP is implemented in Phase 1. A separate authoritative server will be required for later multiplayer phases.

@@ -30,7 +30,7 @@ const shared = {
   crystal: new THREE.OctahedronGeometry(1,0),
   trunkMat: textured(textures.wood),
   leafMats: [textured(textures.leaves),textured(textures.leaves),textured(textures.leaves)],
-  rockMats: [mat('#65747a'),mat('#818c89'),mat('#4c6068')],
+  rockMats: [textured(textures.stone),textured(textures.stone),textured(textures.stone)],
   crystalMat: new THREE.MeshStandardMaterial({color:'#70e4d8',roughness:.2,metalness:.28,emissive:'#126d70',emissiveIntensity:.7}),
   crystalPurple: new THREE.MeshStandardMaterial({color:'#c18aff',roughness:.18,metalness:.25,emissive:'#552c8b',emissiveIntensity:.8})
 };

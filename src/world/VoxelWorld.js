@@ -6,34 +6,32 @@ const SEGMENTS = 20;
 const BLOCK_SIZE = CHUNK_SIZE / SEGMENTS;
 const BLOCK_BASE_Y = -10;
 const mat = (color, roughness=0.9, metalness=0) => new THREE.MeshStandardMaterial({color, roughness, metalness, flatShading:true});
-function pixelTexture(base, palette, seed=1, grassEdge=false){
-  const canvas=document.createElement('canvas');canvas.width=32;canvas.height=32;
-  const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.fillStyle=base;ctx.fillRect(0,0,32,32);
+function makePbrSet(base,palette,seed=1,grassEdge=false){
+  const size=32, canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;
+  const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.fillStyle=base;ctx.fillRect(0,0,size,size);
   let state=seed>>>0;const rand=()=>{state=(state*1664525+1013904223)>>>0;return state/4294967296;};
   for(let i=0;i<118;i++){ctx.fillStyle=palette[Math.floor(rand()*palette.length)];const x=Math.floor(rand()*16)*2,y=Math.floor(rand()*16)*2;ctx.fillRect(x,y,2+(rand()>.82?2:0),2);}
   if(grassEdge){ctx.fillStyle='#579b43';ctx.fillRect(0,0,32,7);for(let i=0;i<18;i++){ctx.fillStyle=palette[Math.floor(rand()*palette.length)];ctx.fillRect(Math.floor(rand()*16)*2,6,2,2);}}
-  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.magFilter=THREE.NearestFilter;tex.minFilter=THREE.NearestMipmapNearestFilter;tex.generateMipmaps=true;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;return tex;
+  const image=ctx.getImageData(0,0,size,size), height=new Float32Array(size*size);
+  for(let i=0;i<height.length;i++)height[i]=(image.data[i*4]*.299+image.data[i*4+1]*.587+image.data[i*4+2]*.114)/255;
+  const normalCanvas=document.createElement('canvas');normalCanvas.width=normalCanvas.height=size;const nctx=normalCanvas.getContext('2d'),normal=nctx.createImageData(size,size);
+  const roughCanvas=document.createElement('canvas');roughCanvas.width=roughCanvas.height=size;const rctx=roughCanvas.getContext('2d'),rough=rctx.createImageData(size,size);
+  const aoCanvas=document.createElement('canvas');aoCanvas.width=aoCanvas.height=size;const actx=aoCanvas.getContext('2d'),ao=actx.createImageData(size,size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){const i=y*size+x,l=height[y*size+((x+size-1)%size)],rr=height[y*size+((x+1)%size)],u=height[((y+size-1)%size)*size+x],d=height[((y+1)%size)*size+x];let nx=(l-rr)*1.8,ny=(u-d)*1.8,nz=1,len=Math.hypot(nx,ny,nz);const k=i*4;normal.data[k]=(nx/len*.5+.5)*255;normal.data[k+1]=(ny/len*.5+.5)*255;normal.data[k+2]=(nz/len*.5+.5)*255;normal.data[k+3]=255;const variation=(rand()-.5)*22;rough.data[k]=rough.data[k+1]=rough.data[k+2]=Math.max(0,Math.min(255,218+variation));rough.data[k+3]=255;const shade=224+Math.max(-18,Math.min(18,(height[i]-.5)*30));ao.data[k]=ao.data[k+1]=ao.data[k+2]=shade;ao.data[k+3]=255;}
+  nctx.putImageData(normal,0,0);rctx.putImageData(rough,0,0);actx.putImageData(ao,0,0);
+  const tex=(source,color=false)=>{const t=new THREE.CanvasTexture(source);if(color)t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapNearestFilter;t.generateMipmaps=true;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;};
+  return {map:tex(canvas,true),normalMap:tex(normalCanvas),roughnessMap:tex(roughCanvas),aoMap:tex(aoCanvas)};
 }
 const textures={
- grassTop:pixelTexture('#4d873d',['#5f9d49','#3d7838','#72a94d','#477f39'],11),
- grassSide:pixelTexture('#805638',['#6d482f','#95623d','#785033','#a06a43'],17,true),
- dirt:pixelTexture('#805638',['#6d482f','#95623d','#785033','#a06a43','#65452f'],23),
- stone:pixelTexture('#777c7b',['#666d70','#8b9090','#5d6668','#9a9d98','#727779'],31),
- wood:pixelTexture('#76503a',['#563a2d','#986746','#6b4935','#b07a50'],41),
- leaves:pixelTexture('#34785a',['#285d4a','#4d9165','#397d55','#236044'],53)
+ grassTop:makePbrSet('#4d873d',['#5f9d49','#3d7838','#72a94d','#477f39'],11),
+ grassSide:makePbrSet('#805638',['#6d482f','#95623d','#785033','#a06a43'],17,true),
+ dirt:makePbrSet('#805638',['#6d482f','#95623d','#785033','#a06a43','#65452f'],23),
+ stone:makePbrSet('#777c7b',['#666d70','#8b9090','#5d6668','#9a9d98','#727779'],31),
+ wood:makePbrSet('#76503a',['#563a2d','#986746','#6b4935','#b07a50'],41),
+ leaves:makePbrSet('#34785a',['#285d4a','#4d9165','#397d55','#236044'],53)
 };
-const textured=(texture,roughness=.92)=>new THREE.MeshStandardMaterial({map:texture,roughness,flatShading:true});
-const shared = {
-  trunk: new THREE.BoxGeometry(0.9,2.8,0.9),
-  canopy: new THREE.BoxGeometry(2.5,2.2,2.5),
-  rock: new THREE.IcosahedronGeometry(1,1),
-  crystal: new THREE.OctahedronGeometry(1,0),
-  trunkMat: textured(textures.wood),
-  leafMats: [textured(textures.leaves),textured(textures.leaves),textured(textures.leaves)],
-  rockMats: [textured(textures.stone),textured(textures.stone),textured(textures.stone)],
-  crystalMat: new THREE.MeshStandardMaterial({color:'#70e4d8',roughness:.2,metalness:.28,emissive:'#126d70',emissiveIntensity:.7}),
-  crystalPurple: new THREE.MeshStandardMaterial({color:'#c18aff',roughness:.18,metalness:.25,emissive:'#552c8b',emissiveIntensity:.8})
-};
+const textured=(set,roughness=.92,metalness=0)=>new THREE.MeshStandardMaterial({ ...set,roughness,metalness,flatShading:true,aoMapIntensity:.72,normalScale:new THREE.Vector2(.55,.55) });
+function ensureUv2(geometry){const uv=geometry.getAttribute('uv');if(uv&&!geometry.getAttribute('uv2'))geometry.setAttribute('uv2',uv.clone());return geometry;}
 
 function hash(x,z,seed=0){const v=Math.sin(x*127.1+z*311.7+seed*74.7)*43758.5453;return v-Math.floor(v);}
 function smoothNoise(x,z){
@@ -158,7 +156,7 @@ export function terrainHeight(x,z){
 }
 function createTerrainChunk(cx,cz){
   const group=new THREE.Group();
-  const blockGeo=new THREE.BoxGeometry(BLOCK_SIZE,BLOCK_SIZE,BLOCK_SIZE);
+  const blockGeo=ensureUv2(new THREE.BoxGeometry(BLOCK_SIZE,BLOCK_SIZE,BLOCK_SIZE));
   const grassSide=textured(textures.grassSide),grassTop=textured(textures.grassTop),dirtFace=textured(textures.dirt),stoneFace=textured(textures.stone);
   // BoxGeometry face groups: +X, -X, +Y, -Y, +Z, -Z.
   blockGeo.clearGroups();for(let face=0;face<6;face++)blockGeo.addGroup(face*6,6,0);

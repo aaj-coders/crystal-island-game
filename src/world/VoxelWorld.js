@@ -3,6 +3,8 @@ import * as THREE from 'three';
 const CHUNK_SIZE = 40;
 const CHUNK_RADIUS = 2;
 const SEGMENTS = 20;
+const BLOCK_SIZE = CHUNK_SIZE / SEGMENTS;
+const BLOCK_BASE_Y = -10;
 const mat = (color, roughness=0.9, metalness=0) => new THREE.MeshStandardMaterial({color, roughness, metalness, flatShading:true});
 const shared = {
   trunk: new THREE.BoxGeometry(0.9,2.8,0.9),
@@ -23,15 +25,119 @@ function smoothNoise(x,z){
   const a=hash(ix,iz), b=hash(ix+1,iz), c=hash(ix,iz+1), d=hash(ix+1,iz+1);
   return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a,b,sx),THREE.MathUtils.lerp(c,d,sx),sz);
 }
-export function terrainHeight(x,z){
+function rawTerrainHeight(x,z){
   const d=Math.hypot(x,z);
   const broad=(smoothNoise(x*.018,z*.018)-.5)*15;
   const mid=(smoothNoise(x*.052+40,z*.052-20)-.5)*4.2;
   const detail=(smoothNoise(x*.16-17,z*.16+31)-.5)*1.35;
   const ridge=Math.max(0,Math.sin(x*.035+smoothNoise(x*.012,z*.012)*2)*Math.cos(z*.04))*3.1;
   const spawnBlend=THREE.MathUtils.smoothstep(d,7,20);
-  const raw=.55+(broad+mid+detail+ridge)*spawnBlend;
-  return Math.floor(raw/BLOCK_SIZE)*BLOCK_SIZE;
+  return .55+(broad+mid+detail+ridge)*spawnBlend;
+}
+
+// A deterministic, shared height field makes the erosion result identical
+// whichever streamed chunk asks for a terrain column first. A 4-unit sample
+// grid is interpolated onto the 2-unit voxel grid.
+const EROSION_GRID_SIZE = 128;
+const EROSION_GRID_STEP = 4;
+const EROSION_GRID_ORIGIN = -256;
+let erodedHeightMap = null;
+
+function sampleGridHeight(field,x,z){
+  const gx=(x-EROSION_GRID_ORIGIN)/EROSION_GRID_STEP;
+  const gz=(z-EROSION_GRID_ORIGIN)/EROSION_GRID_STEP;
+  const x0=Math.floor(gx),z0=Math.floor(gz);
+  const fx=gx-x0,fz=gz-z0;
+  const i=z0*EROSION_GRID_SIZE+x0;
+  const a=THREE.MathUtils.lerp(field[i],field[i+1],fx);
+  const b=THREE.MathUtils.lerp(field[i+EROSION_GRID_SIZE],field[i+EROSION_GRID_SIZE+1],fx);
+  return THREE.MathUtils.lerp(a,b,fz);
+}
+
+function addGridSediment(field,x,z,amount){
+  const x0=Math.floor(x),z0=Math.floor(z),fx=x-x0,fz=z-z0;
+  const i=z0*EROSION_GRID_SIZE+x0;
+  field[i]+=amount*(1-fx)*(1-fz);
+  field[i+1]+=amount*fx*(1-fz);
+  field[i+EROSION_GRID_SIZE]+=amount*(1-fx)*fz;
+  field[i+EROSION_GRID_SIZE+1]+=amount*fx*fz;
+}
+
+let sampledHeight=0,sampledGradientX=0,sampledGradientZ=0;
+function sampleGridHeightAndGradient(field,x,z){
+  const x0=Math.floor(x),z0=Math.floor(z),fx=x-x0,fz=z-z0;
+  const i=z0*EROSION_GRID_SIZE+x0;
+  const h00=field[i],h10=field[i+1],h01=field[i+EROSION_GRID_SIZE],h11=field[i+EROSION_GRID_SIZE+1];
+  const hx=THREE.MathUtils.lerp(h10-h00,h11-h01,fz);
+  const hz=THREE.MathUtils.lerp(h01-h00,h11-h10,fx);
+  sampledHeight=THREE.MathUtils.lerp(THREE.MathUtils.lerp(h00,h10,fx),THREE.MathUtils.lerp(h01,h11,fx),fz);
+  sampledGradientX=hx; sampledGradientZ=hz;
+}
+
+function buildHydraulicErosionMap(){
+  const size=EROSION_GRID_SIZE;
+  const field=new Float32Array(size*size);
+  for(let z=0;z<size;z++) for(let x=0;x<size;x++){
+    field[z*size+x]=rawTerrainHeight(EROSION_GRID_ORIGIN+x*EROSION_GRID_STEP,EROSION_GRID_ORIGIN+z*EROSION_GRID_STEP);
+  }
+
+  // Deterministic water droplets follow the steepest downhill direction.
+  // They erode steep slopes, transport sediment, and deposit it as flow slows.
+  const dropletCount=3200, maxLifetime=34;
+  for(let n=0;n<dropletCount;n++){
+    let seed=(n+1)*0x9e3779b1>>>0;
+    const random=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296;};
+    let x=5+random()*(size-10),z=5+random()*(size-10);
+    let dirX=0,dirZ=0,speed=1,water=1,sediment=0;
+    const worldX=()=>EROSION_GRID_ORIGIN+x*EROSION_GRID_STEP;
+    const worldZ=()=>EROSION_GRID_ORIGIN+z*EROSION_GRID_STEP;
+    if(Math.hypot(worldX(),worldZ())<18) continue;
+    for(let step=0;step<maxLifetime;step++){
+      if(x<2||z<2||x>=size-3||z>=size-3||Math.hypot(worldX(),worldZ())<11) break;
+      sampleGridHeightAndGradient(field,x,z);
+      const height=sampledHeight,gradX=sampledGradientX,gradZ=sampledGradientZ;
+      dirX=dirX*.28-gradX*.72;dirZ=dirZ*.28-gradZ*.72;
+      const len=Math.hypot(dirX,dirZ);
+      if(len<1e-5){const a=random()*Math.PI*2;dirX=Math.cos(a);dirZ=Math.sin(a);}else{dirX/=len;dirZ/=len;}
+      const nx=x+dirX,nz=z+dirZ;
+      if(nx<2||nz<2||nx>=size-3||nz>=size-3) break;
+      sampleGridHeightAndGradient(field,nx,nz);
+      const delta=sampledHeight-height;
+      const capacity=Math.max(-delta*speed*water*3.0,.045);
+      let change=0;
+      if(sediment>capacity||delta>0){
+        change=delta>0?Math.min(delta,sediment):(sediment-capacity)*.28;
+        change=Math.max(0,change);
+        sediment-=change;
+      }else{
+        change=Math.min((capacity-sediment)*.28,-delta,.22);
+        change=Math.max(0,change);
+        sediment+=change;
+        change=-change;
+      }
+      if(change!==0)addGridSediment(field,x,z,change);
+      speed=Math.sqrt(Math.max(.01,speed*speed-delta*3.8));
+      water*=.975;
+      x=nx;z=nz;
+      if(water<.035)break;
+    }
+  }
+  return field;
+}
+
+export function terrainHeight(x,z){
+  const base=rawTerrainHeight(x,z);
+  if(!erodedHeightMap)erodedHeightMap=buildHydraulicErosionMap();
+  const gx=(x-EROSION_GRID_ORIGIN)/EROSION_GRID_STEP;
+  const gz=(z-EROSION_GRID_ORIGIN)/EROSION_GRID_STEP;
+  const x0=Math.floor(gx),z0=Math.floor(gz);
+  if(x0<1||z0<1||x0>=EROSION_GRID_SIZE-2||z0>=EROSION_GRID_SIZE-2)
+    return Math.floor(base/BLOCK_SIZE)*BLOCK_SIZE;
+  const distanceToEdge=Math.min(x0,z0,EROSION_GRID_SIZE-2-x0,EROSION_GRID_SIZE-2-z0);
+  const edgeBlend=THREE.MathUtils.smoothstep(distanceToEdge,2,10);
+  const eroded=sampleGridHeight(erodedHeightMap,x,z);
+  const height=THREE.MathUtils.lerp(base,eroded,edgeBlend);
+  return Math.floor(height/BLOCK_SIZE)*BLOCK_SIZE;
 }
 function createTerrainChunk(cx,cz){
   const group=new THREE.Group();

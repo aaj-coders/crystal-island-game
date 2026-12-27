@@ -33,6 +33,28 @@ const textures={
 const textured=(set,roughness=.92,metalness=0)=>new THREE.MeshStandardMaterial({ ...set,roughness,metalness,flatShading:true,aoMapIntensity:.72,normalScale:new THREE.Vector2(.55,.55) });
 function ensureUv2(geometry){const uv=geometry.getAttribute('uv');if(uv&&!geometry.getAttribute('uv2'))geometry.setAttribute('uv2',uv.clone());return geometry;}
 
+// Shared resource assets are created once and reused by every streamed chunk.
+// Keeping this registry at module scope avoids rebuilding geometry per chunk.
+const shared={
+  trunk:new THREE.CylinderGeometry(.43,.58,2,7,2),
+  trunkMat:textured(textures.wood,.94),
+  canopy:new THREE.IcosahedronGeometry(1,1),
+  leafMats:[
+    new THREE.MeshStandardMaterial({...textures.leaves,color:0xffffff,roughness:.96,flatShading:true}),
+    new THREE.MeshStandardMaterial({...textures.leaves,color:0xc6df9a,roughness:.96,flatShading:true}),
+    new THREE.MeshStandardMaterial({...textures.leaves,color:0x83b985,roughness:.96,flatShading:true})
+  ],
+  rock:new THREE.DodecahedronGeometry(1,0),
+  rockMats:[
+    textured(textures.stone,.98),
+    new THREE.MeshStandardMaterial({...textures.stone,color:0xb8c1c0,roughness:.98,flatShading:true}),
+    new THREE.MeshStandardMaterial({...textures.stone,color:0x858f91,roughness:.98,flatShading:true})
+  ],
+  crystal:new THREE.OctahedronGeometry(1,0),
+  crystalMat:new THREE.MeshStandardMaterial({color:0x8de9d4,emissive:0x236d63,emissiveIntensity:.45,metalness:.32,roughness:.24,flatShading:true}),
+  crystalPurple:new THREE.MeshStandardMaterial({color:0xb49aff,emissive:0x5635a0,emissiveIntensity:.72,metalness:.38,roughness:.2,flatShading:true})
+};
+
 function hash(x,z,seed=0){const v=Math.sin(x*127.1+z*311.7+seed*74.7)*43758.5453;return v-Math.floor(v);}
 function smoothNoise(x,z){
   const ix=Math.floor(x), iz=Math.floor(z), fx=x-ix, fz=z-iz;

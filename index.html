@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#101b20">
+  <meta name="description" content="Crystal Island: Riftfall — voxel survival adventure prototype.">
+  <title>Crystal Island: Riftfall</title>
+  <link rel="stylesheet" href="./styles/main.css?v=textures1">
+  <link rel="stylesheet" href="./styles/controls.css?v=textures1">
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
+  </script>
+</head>
+<body>
+  <main id="game-root" aria-label="Crystal Island Riftfall game">
+    <canvas id="game-canvas" aria-label="3D game world"></canvas>
+    <div id="loading" role="status">GENERATING ISLAND…</div>
+    <section id="hud" aria-label="Game interface">
+      <div class="top-left panel">
+        <div class="identity"><span class="level">01</span><div><b>RIFT RUNNER</b><small>SCOUT • LEVEL 1</small></div></div>
+        <div class="stat-label"><span>VITALITY</span><b>100</b></div><div class="bar"><i style="width:100%"></i></div>
+        <div class="stat-label"><span>SHIELD</span><b>50</b></div><div class="bar shield"><i style="width:50%"></i></div>
+        <div class="resources"><span>▰ <b id="wood-count">0</b></span><span>⬡ <b id="stone-count">0</b></span><span>◇ <b id="aether-count">0</b></span></div>
+      </div>
+      <div class="top-right">
+        <button id="battle-btn" class="battle">⚔ BATTLE <small>SOON</small></button>
+        <button id="players-btn" class="hud-button">PLAYERS</button>
+        <button id="settings-btn" class="hud-button icon-button" aria-label="Settings">⚙</button>
+      </div>
+      <div class="world-hint" id="world-hint">RIFT ZONE // EXPLORATION PROTOCOL ACTIVE</div>
+      <div class="bottom-left touch-zone" id="touch-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+      <div class="bottom-center"><div class="hotbar" aria-label="Quick inventory"><button class="slot selected">01<small>EMPTY</small></button><button class="slot">02<small>EMPTY</small></button><button class="slot">03<small>EMPTY</small></button><button class="slot">04<small>EMPTY</small></button></div><button id="craft-btn" class="hud-button craft-button">▣ INVENTORY <small>— PHASE 2</small></button></div>
+      <div class="bottom-right"><button id="jump-btn" class="action-button">JUMP</button><button id="mine-btn" class="action-button primary-action">INTERACT</button></div>
+    </section>
+    <section id="panel-layer" class="panel-layer" hidden>
+      <article class="modal panel" id="active-panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+        <button class="close-btn" id="close-panel" aria-label="Close">×</button>
+        <p class="eyebrow">CRYSTAL ISLAND // RIFTFALL</p><h2 id="panel-title">SYSTEM</h2><div id="panel-content"></div>
+      </article>
+    </section>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </main>
+  <script type="module" src="./src/main.js?v=textures1"></script>
+</body>
+</html>
